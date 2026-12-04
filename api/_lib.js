@@ -271,8 +271,10 @@ const ITEM_FIELDS = [
   'title', 'description', 'category', 'brand', 'size', 'condition', 'colors', 'material',
   'measures', 'price', 'parcel', 'cost', 'location', 'owner', 'notes', 'status',
   'vintedUrl', 'soldPrice', 'soldAt', 'publishedAt', 'draftAt', 'queue',
+  'repostedAt', 'reposts', 'priceDropAt',
 ];
-const SETTINGS_KEYS = ['vintedProfile', 'redripNote', 'defaultParcel', 'descFooter', 'hashtags'];
+const SETTINGS_KEYS = ['vintedProfile', 'redripNote', 'defaultParcel', 'descFooter', 'hashtags',
+  'repostDays', 'repostHours', 'repostEvery', 'repostMax', 'repostGap'];
 
 const isId = (s) => typeof s === 'string' && /^[a-z0-9]{6,16}$/.test(s);
 // Solo Cloudinary: le foto rimaste su Vercel Blob (store sospeso) sono state tolte dalle schede il 14/11/2026 (passo A2).

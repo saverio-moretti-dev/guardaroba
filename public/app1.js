@@ -415,6 +415,37 @@ function setStatus(id, status, extra={}){
   refresh();
 }
 
+// ====================== Ripubblicazione assistita ======================
+// L'app non tocca mai Vinted: sceglie il capo, prepara i campi, conta. Cancellare e ripubblicare lo fa la persona.
+const REPOST_DEF = {repostDays:'6,0', repostHours:'9-24', repostEvery:'30', repostMax:'', repostGap:'14'}; // repostMax vuoto = nessun tetto
+function repostCfg(){
+  const st = S.db.settings || {}; const c = {};
+  for (const k in REPOST_DEF) c[k] = st[k] != null && st[k] !== '' ? st[k] : REPOST_DEF[k];
+  return c;
+}
+const lastFresh = (it) => Math.max(it.repostedAt || 0, it.priceDropAt || 0, it.publishedAt || 0);
+function weekStart(now){ const d = new Date(now); d.setHours(0,0,0,0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime(); } // lunedì 00:00
+// Capi online ripubblicabili (fermi da almeno repostGap giorni), il più vecchio per primo; quelli senza data sono i più vecchi
+function repostQueue(now = Date.now()){
+  const gap = (+repostCfg().repostGap || 0) * 864e5;
+  return items().filter(i => i.status === 'online' && now - lastFresh(i) >= gap).sort((a,b) => lastFresh(a) - lastFresh(b));
+}
+// Un capo alla volta: il prossimo esce solo repostEvery minuti dopo l'ultimo «Ripubblicato ✓» o ribasso
+const repostNextAt = () => Math.max(0, ...items().map(i => Math.max(i.repostedAt || 0, i.priceDropAt || 0))) + (+repostCfg().repostEvery || 0) * 60e3;
+const repostsThisWeek = (now = Date.now()) => items().filter(i => (i.repostedAt || 0) >= weekStart(now)).length;
+function markReposted(id, url){
+  const it = S.db.items[id];
+  const data = {repostedAt:Date.now(), reposts:(+it.reposts || 0) + 1};
+  if (url) data.vintedUrl = url;
+  queue({op:'upsert', id, data});
+}
+// «15» → «14», «15,50» → «14,50»; null se non si può ribassare
+function minusOne(price){
+  const p = parseFloat(String(price || '').replace(',', '.'));
+  if (!(p > 1)) return null;
+  return String(Math.round((p - 1) * 100) / 100).replace('.', ',');
+}
+
 // Clipboard
 async function copyText(t){
   t = String(t ?? '');

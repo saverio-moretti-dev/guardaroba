@@ -163,3 +163,12 @@ test('cestino: una vecchia foto Blob ripristinata non diventa una foto nulla nel
   assert.deepEqual(db.items.aaaaaa02.photos, []);
   assert.equal(db.trash.photos.length, 0);
 });
+
+test('ripubblicazione: i campi e le impostazioni nuove passano, il resto no', () => {
+  const db = { items: {} };
+  L.applyOps(db, [{ op: 'upsert', id: 'rpost001', data: { title: 'A', status: 'online', repostedAt: 5, reposts: 2, priceDropAt: 7, hack: 1 } },
+    { op: 'settings', data: { repostDays: '6,0', repostHours: '10-13', repostEvery: '30', repostMax: '8', repostGap: '14', evil: 'x' } }]);
+  const it = db.items.rpost001;
+  assert.deepEqual([it.repostedAt, it.reposts, it.priceDropAt, it.hack], [5, 2, 7, undefined]);
+  assert.equal(db.settings.repostHours, '10-13'); assert.equal(db.settings.evil, undefined);
+});

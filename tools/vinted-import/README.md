@@ -4,6 +4,11 @@ Piccoli script per tenere l'app allineata agli annunci **attivi** del proprio pr
 versione di riferimento: titolo, descrizione, foto e prezzo si copiano da Vinted verso l'app, mai al contrario.
 I venduti e le bozze di Vinted non si riportano.
 
+**Fuori dal lavoro di tutti i giorni (dal 04/12/2026).** Gli annunci nuovi nascono nell'app e si copiano su
+Vinted a mano, anche quando si ripubblicano («Pubblica → Da ripubblicare»): l'app ha già tutto. Questi script
+leggono il proprio profilo Vinted in modo semi-automatico, cosa che le condizioni di Vinted non ammettono alla
+lettera: si usano solo per casi rari, lanciati a mano, mai programmati.
+
 ## Cosa serve
 - Chrome con il proprio account Vinted già aperto. Gli script di raccolta girano nella pagina, nel browser
   dell'utente: nessuna password viene letta o salvata.

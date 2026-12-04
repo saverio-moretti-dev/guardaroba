@@ -143,6 +143,7 @@ function viewPublish(){
         <button class="btn primary" data-act="published" data-id="${next.id}">Pubblicato ✓</button></div>`
       : `<div class="muted small">Nessuna bozza in coda.</div>`}
     </div>
+    ${repostCard()}
     <h3 style="margin:22px 0 10px;font-size:16px">Bozze (${bozze.length})</h3>
     ${bozze.length ? `<div class="list">${bozze.map(itemRow).join('')}</div>` : '<div class="muted small">—</div>'}
     <h3 style="margin:22px 0 10px;font-size:16px">Pronti da copiare (${pronti.length})</h3>
@@ -153,6 +154,36 @@ function viewPublish(){
       <a class="btn" href="https://chromewebstore.google.com/search/redrip" target="_blank" rel="noopener">${I.ext}Redrip</a></div>
     </div>
   </div>`;
+}
+
+function repostCard(){
+  const c = repostCfg(), max = +c.repostMax || 0, done = repostsThisWeek(), q = repostQueue(), next = q[0];
+  const full = max && done >= max, wait = repostNextAt() - Date.now();
+  const drop = next && minusOne(next.price);
+  return `<div class="card stack" id="repost" style="margin-top:14px">
+    <div class="row"><b class="grow">Da ripubblicare</b><span class="small muted">${done}${max ? '/' + max : ''} questo weekend · ${q.length} in coda</span></div>
+    ${full ? `<div class="muted small">Limite del weekend raggiunto. Si cambia in ⚙︎ → Vinted.</div>`
+    : next && wait > 0 ? `<div class="muted small">Prossimo alle ${new Date(Date.now() + wait).toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'})}: un capo alla volta.</div>`
+    : next ? `<div class="list">${itemRow(next)}</div>
+      <div class="small muted">Ha dei cuori? Conviene ribassare di 1 €: Vinted avvisa chi l'ha messo tra i preferiti e i cuori restano.</div>
+      <div class="two"><button class="btn" data-act="pricedrop" data-id="${next.id}" ${drop ? '' : 'disabled'}>Ribassa a ${drop ? esc(drop) + ' €' : '—'}</button>
+      <button class="btn primary" data-act="repost" data-id="${next.id}">Ripubblica</button></div>`
+    : `<div class="muted small">Nessun capo fermo da più di ${esc(c.repostGap)} giorni.</div>`}
+  </div>`;
+}
+function repostDoneSheet(id){
+  const s = sheet(`<h3>Ripubblicato ✓</h3>
+    <div class="small muted" style="margin-bottom:8px">Incolla il link del nuovo annuncio (Vinted → annuncio → Condividi → Copia link). Puoi farlo anche dopo nella scheda.</div>
+    <input class="t" id="rp_url" placeholder="https://www.vinted.it/items/…" autocapitalize="off" autocorrect="off">
+    <div class="two" style="margin-top:12px"><button class="btn" data-a="no">Annulla</button><button class="btn primary" data-a="ok">Salva</button></div>`);
+  s.addEventListener('click', e => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'ok'){
+      const url = $('#rp_url', s).value.trim();
+      if (url && !/^https:\/\/www\.vinted\.[a-z.]+\//.test(url)) return toast('Il link deve iniziare con https://www.vinted…');
+      markReposted(id, url); toast('Ripubblicato ✓'); s.remove(); backToList();
+    } else s.remove();
+  });
 }
 
 function chipGroup(field, options, value, multi=false){
@@ -246,10 +277,14 @@ function viewCopy(){
   const fields = copyFields(it);
   const nextK = (fields.find(f => !done.has(f.k)) || {}).k;
   const v = V(it);
+  const repost = it.status === 'online'; // un capo già online si ripubblica: prima si cancella il vecchio annuncio
   const missing = [!v.title && 'titolo', !v.description && 'descrizione', shown('price') && !v.price && 'prezzo', shown('condition') && !v.condition && 'condizioni', shown('size') && !v.size && 'taglia'].filter(Boolean);
   return `<div class="wrap">
     <div class="sub"><button class="iconbtn" data-act="back" aria-label="Indietro">${I.back}</button><h2>Copia su Vinted</h2><button class="iconbtn" data-act="help" aria-label="Aiuto">?</button></div>
     ${missing.length ? `<div class="hint" style="margin-bottom:12px;color:var(--warn)">Mancano: ${missing.join(', ')}</div>` : ''}
+    ${repost ? `<div class="card stack" style="margin-bottom:12px"><b>1 · Prima cancella il vecchio annuncio</b>
+      <div class="small muted">Su Vinted lo stesso capo non può stare online due volte: cancella il vecchio, poi pubblica il nuovo con i campi qui sotto.</div>
+      ${it.vintedUrl ? `<a class="btn block" href="${esc(it.vintedUrl)}" target="_blank" rel="noopener">${I.ext}Apri il vecchio annuncio</a>` : ''}</div>` : ''}
     ${fields.map(f => {
       const cls = `copyrow ${done.has(f.k) ? 'done' : ''} ${f.k === nextK ? 'next' : ''}`;
       if (f.kind === 'photos') return `<div class="${cls}" style="flex-wrap:wrap"><span class="grow"><div class="k">${f.label}</div><div class="v">${esc(f.value)}</div></span>
@@ -258,7 +293,8 @@ function viewCopy(){
         <span class="go ${f.kind==='rem'?'rem':''}">${done.has(f.k) ? '✓' : f.kind === 'rem' ? 'Scegli' : 'Copia'}</span></button>`;
     }).join('')}
     <div class="card stack" style="margin-top:16px">
-      <div class="two"><button class="btn soft" data-act="mark-bozza">Salvata bozza</button><button class="btn primary" data-act="mark-online">Pubblicato</button></div>
+      ${repost ? `<button class="btn primary block" data-act="reposted">Ripubblicato ✓</button>`
+      : `<div class="two"><button class="btn soft" data-act="mark-bozza">Salvata bozza</button><button class="btn primary" data-act="mark-online">Pubblicato</button></div>`}
       <button class="btn block" data-act="resetcopy">Ricomincia</button>
     </div>
   </div>`;
@@ -271,6 +307,7 @@ function helpSheet(){
     ${Q('2 · Scheda', 'Scrivi titolo e descrizione: salva da sola. Altri campi (brand, taglia, prezzo…) si accendono in ⚙︎ → Campi della scheda.')}
     ${Q('3 · Copia su Vinted', 'Apri Vinted → Vendi. Nell\'app tocca un campo: è copiato. Incollalo su Vinted e passa al successivo. <b>Scarica tutto</b> salva le foto nella galleria (su iPhone tocca «Salva immagini» nel menu), così le trovi nel selettore di Vinted. Con <b>Seleziona…</b> scegli quali foto salvare o condividere. Alla fine salva come bozza su Vinted e tocca <b>Salvata bozza</b>.')}
     ${Q('4 · Pubblica', 'In <b>Pubblica</b> trovi la bozza di oggi: su Vinted apri Profilo → Bozze → Carica, poi tocca <b>Pubblicato</b>.')}
+    ${Q('5 · Ripubblicare i capi vecchi', 'In <b>Pubblica</b> → <b>Da ripubblicare</b> c\'è il capo online fermo da più tempo. Tocca <b>Ripubblica</b>: su Vinted <b>cancella prima il vecchio annuncio</b> (lo stesso capo non può stare online due volte), poi pubblicalo di nuovo copiando i campi e le foto come al punto 3, e tocca <b>Ripubblicato ✓</b> incollando il nuovo link. Il capo dopo esce 30 minuti più tardi. Se il capo ha dei cuori conviene <b>Ribassa di 1 €</b>: i cuori restano e Vinted avvisa chi li ha messi. L\'app non tocca mai Vinted da sola. Giorni, orari e limiti in ⚙︎.')}
     ${Q('Spunte di stato', 'Da creare → Bozza → Pubblicata → Venduta. Toccale nella scheda per cambiare stato.')}
     ${Q('Redrip', 'Si usa dal computer in Chrome sul tuo guardaroba Vinted. Imposta il link del profilo in ⚙︎.')}
     ${Q('Installare l\'app', 'Android: Chrome → ⋮ → Installa app. iPhone: Safari → Condividi → Aggiungi a Home.')}
@@ -299,6 +336,7 @@ function settingsSheet(){
   const sp = storageStats();
   const local = {theme: LS.get('theme','auto'), parcel: st.defaultParcel || ''};
   const q0 = photoQuality();
+  const rp = repostCfg(), rpDays = new Set(rp.repostDays.split(','));
   const nTrash = Object.keys((S.db.trash || {}).items || {}).length + ((S.db.trash || {}).photos || []).length;
   const opt = (key, list, cur) => `<div class="chips">${list.map(([v,l]) => `<button type="button" class="chip ${String(cur)===String(v)?'on':''}" data-sopt="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const s = sheet(`<h3>Impostazioni</h3>
@@ -315,6 +353,13 @@ function settingsSheet(){
       <div class="field"><label class="f">Pacco predefinito</label>${opt('parcel', [['','Nessuno'],['Piccolo','Piccolo'],['Medio','Medio'],['Grande','Grande']], local.parcel)}</div>
       <div class="field"><label class="f">Frase finale della descrizione</label><textarea class="t" id="s_footer" style="min-height:80px" placeholder="${esc(DEFAULT_FOOTER)}">${esc(st.descFooter || '')}</textarea></div>
       <label class="switch"><span>Hashtag nella descrizione</span><input type="checkbox" id="s_tags" ${hashtagsOn() ? 'checked' : ''}></label>
+    </div>
+    <div class="sec"><h4>Ripubblicazione</h4>
+      <div class="field"><label class="f">Giorni</label><div class="chips">${[[1,'Lun'],[2,'Mar'],[3,'Mer'],[4,'Gio'],[5,'Ven'],[6,'Sab'],[0,'Dom']].map(([v,l]) => `<button type="button" class="chip ${rpDays.has(String(v))?'on':''}" data-rpday="${v}">${l}</button>`).join('')}</div></div>
+      <div class="field"><label class="f" for="s_rph">Fasce orarie</label><input class="t" id="s_rph" placeholder="10-13,18-21" value="${esc(rp.repostHours)}"></div>
+      <div class="two"><div class="field"><label class="f" for="s_rpe">Ogni (minuti)</label><input class="t" id="s_rpe" inputmode="numeric" value="${esc(rp.repostEvery)}"></div>
+      <div class="field"><label class="f" for="s_rpm">Max a weekend</label><input class="t" id="s_rpm" inputmode="numeric" placeholder="nessuno" value="${esc(rp.repostMax)}"></div></div>
+      <div class="field"><label class="f" for="s_rpg">Stesso capo al massimo ogni (giorni)</label><input class="t" id="s_rpg" inputmode="numeric" value="${esc(rp.repostGap)}"></div>
     </div>
     <div class="sec"><h4>Campi della scheda</h4>
       <div class="small muted">Titolo e descrizione ci sono sempre. Accendi gli altri che ti servono (su questo telefono).</div>
@@ -347,6 +392,8 @@ function settingsSheet(){
       if (c.dataset.sopt === 'theme'){ LS.set('theme', local.theme); applyTheme(); }
       return;
     }
+    const rd = e.target.closest('[data-rpday]');
+    if (rd){ const v = rd.dataset.rpday; rpDays.has(v) ? rpDays.delete(v) : rpDays.add(v); rd.classList.toggle('on', rpDays.has(v)); return; }
     const a = e.target.closest('[data-a]'); if (!a) return;
     const act = a.dataset.a;
     if (act === 'activate'){
@@ -374,6 +421,12 @@ function settingsSheet(){
       if (local.parcel !== (st.defaultParcel || '')) data.defaultParcel = local.parcel;
       const footer = $('#s_footer', s).value.trim(); if (footer !== (st.descFooter || '')) data.descFooter = footer;
       const tags = $('#s_tags', s).checked; if (tags !== hashtagsOn()) data.hashtags = tags ? 'true' : 'false';
+      const hours = $('#s_rph', s).value.replace(/\s/g, '');
+      if (!/^(\d{1,2}-\d{1,2})(,\d{1,2}-\d{1,2})*$/.test(hours) || hours.split(',').some(r => { const [a, b] = r.split('-').map(Number); return !(a < b && b <= 24); })) return toast('Fasce orarie: scrivi per esempio 10-13,18-21');
+      const rpNew = {repostDays:[...rpDays].join(','), repostHours:hours,
+        repostEvery:String(Math.max(5, +$('#s_rpe', s).value || 30)), repostMax:+$('#s_rpm', s).value > 0 ? String(Math.round(+$('#s_rpm', s).value)) : '', repostGap:String(Math.max(0, +$('#s_rpg', s).value || 0))};
+      if (!rpNew.repostDays) return toast('Scegli almeno un giorno per ripubblicare');
+      for (const k in rpNew) if (rpNew[k] !== rp[k]) data[k] = rpNew[k];
       if (Object.keys(data).length) queue({op:'settings', data});
       s.remove(); render(); toast('Salvato');
     }
@@ -450,6 +503,13 @@ function bind(){
       case 'sel-share': sendPhotos(S.editId, [...S.sel], 'share'); break;
       case 'mark-bozza': setStatus(S.editId, 'bozza'); toast('Segnato come bozza su Vinted'); backToList(); break;
       case 'mark-online': setStatus(S.editId, 'online'); toast('Segnato come pubblicato'); backToList(); break;
+      case 'repost': await flush(); delete S.copied[d.id]; go('copy', d.id); break;
+      case 'reposted': repostDoneSheet(S.editId); break;
+      case 'pricedrop': {
+        const it = S.db.items[d.id], np = minusOne(it.price); if (!np) break;
+        if (!(await ask(`Prezzo ${it.price} € → ${np} €. Poi cambialo anche su Vinted (annuncio → Modifica).`, 'Ribassa'))) break;
+        queue({op:'upsert', id:it.id, data:{price:np, priceDropAt:Date.now()}}); toast(`Ribassato a ${np} € — ora cambialo su Vinted`); refresh(); break;
+      }
       case 'resetcopy': delete S.copied[S.editId]; render(); break;
       case 'published': setStatus(d.id, 'online'); toast('Pubblicato ✓ — a domani!'); break;
       case 'gendesc': {

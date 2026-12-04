@@ -28,6 +28,9 @@ const state = async () => (await fetch(`${BASE}/__test/state`)).json();
 // archivio di partenza: 30 schede (servono per reorder-check), una con una foto del vecchio Blob bloccato
 const cookie = (await fetch(`${BASE}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: CODE }) })).headers.get('set-cookie').split(';')[0];
 const ops = Array.from({ length: 30 }, (_, i) => ({ op: 'upsert', id: 'collaudo' + String(i).padStart(2, '0'), data: { title: `Capo di prova ${i}`, brand: 'Prova', status: 'compilare' } }));
+// sette capi online per la ripubblicazione (servono due giri): sei fermi da tanto, uno pubblicato ieri (non va in coda)
+const D = 864e5, now0 = Date.now();
+[[10, 100, '15'], [11, 90, '12'], [12, 1, '20'], [13, 80, '15,50'], [14, 70, '15'], [15, 60, '12'], [16, 50, '15,50']].forEach(([n, days, price]) => ops.push({ op: 'upsert', id: 'collaudo' + n, data: { status: 'online', publishedAt: now0 - days * D, price, vintedUrl: `https://www.vinted.it/items/${n}-vecchio` } }));
 ops.push({ op: 'addPhotos', id: 'collaudo29', photos: [{ url: `${BASE}/blob/photos/collaudo29/bloccata.jpg`, size: 22 }] });
 const seed = await fetch(`${BASE}/api/db`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ ops, by: 'collaudo' }) });
 if (!seed.ok) { console.log('archivio di prova non creato:', seed.status, await seed.text()); srv.kill(); process.exit(1); }
@@ -109,6 +112,34 @@ async function run(label, browserType, launch, ctxOpts, id) {
     await ctx.setOffline(false); await page.evaluate(() => window.dispatchEvent(new Event('online')));
     const after = await until(async () => (await state()).db.items.collaudo05.description === note, 10000);
     check('modifica offline salvata al ritorno online', before !== note && !!after, `prima ${JSON.stringify(before || '')}, dopo ${after ? 'salvata' : 'non salvata'}`);
+
+    // ripubblicazione assistita: coda, flusso «Ripubblica», nuovo link, ribasso di 1 €
+    // salta l'attesa di 30 min tra un capo e l'altro solo nella copia locale (il server non cambia)
+    const skipWait = () => { for (const i of Object.values(S.db.items)) for (const k of ['repostedAt', 'priceDropAt']) if (i[k]) i[k] -= 31 * 60e3; go('publish'); };
+    await page.evaluate(() => history.replaceState(null, '', '/')); await page.evaluate(skipWait); await sleep(300);
+    const card = await page.evaluate(() => ({ next: (document.querySelector('#repost [data-act="repost"]') || {}).dataset?.id, q: repostQueue().map((i) => i.id), text: document.querySelector('#repost')?.textContent || '' }));
+    check('coda ripubblicazione: il più vecchio prima, il recente fuori', card.next === card.q[0] && !card.q.includes('collaudo12') && card.q.length >= 2, `prossimo ${card.next}, coda ${card.q.join(',')}`);
+    const rid = card.next;
+    await page.tap('#repost [data-act="repost"]'); await sleep(300);
+    const cv = await page.evaluate(() => ({ view: S.view, btn: !!document.querySelector('[data-act="reposted"]'), old: !!document.querySelector('a[href$="-vecchio"]'), bozza: !!document.querySelector('[data-act="mark-bozza"]') }));
+    check('Ripubblica apre la copia con «cancella il vecchio» e «Ripubblicato»', cv.view === 'copy' && cv.btn && cv.old && !cv.bozza, JSON.stringify(cv));
+    await page.tap('[data-act="reposted"]'); await sleep(200);
+    await page.fill('#rp_url', 'ftp://sbagliato'); await page.tap('.sheet [data-a="ok"]'); await sleep(200);
+    const stillOpen = await page.$('#rp_url');
+    const newUrl = `https://www.vinted.it/items/${rid}-nuovo`;
+    if (stillOpen) { await page.fill('#rp_url', newUrl); await page.tap('.sheet [data-a="ok"]'); }
+    const rs = await until(async () => { const it = (await state()).db.items[rid]; return it.repostedAt && it.vintedUrl === newUrl ? it : null; }, 10000);
+    check('Ripubblicato salva data, conteggio e nuovo link (link sbagliato rifiutato)', !!stillOpen && !!rs && rs.reposts === 1 && rs.status === 'online', rs ? `reposts ${rs.reposts}` : 'non salvato');
+    await page.evaluate(() => go('publish')); await sleep(300);
+    const rAfter = await page.evaluate((r) => ({ inQ: repostQueue().some((i) => i.id === r), week: repostsThisWeek(), btn: !!document.querySelector('#repost [data-act="repost"]'), text: document.querySelector('#repost')?.textContent || '' }), rid);
+    check('dopo: fuori dalla coda, contato, prossimo solo tra 30 min', !rAfter.inQ && rAfter.week >= 1 && /Prossimo alle/.test(rAfter.text) && !rAfter.btn, `settimana ${rAfter.week}, «${rAfter.text.slice(0, 120)}»`);
+    await page.evaluate(skipWait); await sleep(300);
+    const did = await page.evaluate(() => document.querySelector('#repost [data-act="pricedrop"]')?.dataset.id);
+    const p0 = (await state()).db.items[did].price;
+    await page.tap('#repost [data-act="pricedrop"]'); await sleep(200); await page.tap('.sheet [data-a="si"]');
+    const ds = await until(async () => { const it = (await state()).db.items[did]; return it.priceDropAt ? it : null; }, 10000);
+    const exp = { '12': '11', '15,50': '14,5', '15': '14' }[p0];
+    check('Ribassa di 1 €: prezzo giusto e capo fuori dalla coda', !!ds && ds.price === exp && !(await page.evaluate((d) => repostQueue().some((i) => i.id === d), did)), ds ? `${p0} → ${ds.price}` : 'non salvato');
 
     check('nessun errore JavaScript', !errors.length, errors.join(' | '));
   } catch (e) {
