@@ -13,7 +13,7 @@ process.env.CLOUDINARY_URL = 'cloudinary://mockkey:mocksecret@mockcloud'; // fin
 
 const L = await import(path.join(ROOT, 'api/_lib.js'));
 const handlers = {};
-for (const n of ['db', 'backup', 'login', 'logout', 'me', 'salute', 'upload']) handlers[n] = (await import(path.join(ROOT, `api/${n}.js`))).default;
+for (const n of ['db', 'backup', 'login', 'logout', 'me', 'salute', 'upload', 'calendario']) handlers[n] = (await import(path.join(ROOT, `api/${n}.js`))).default;
 
 // ---- archivio in memoria ----
 const files = new Map(); // pathname -> {body:Buffer, type, etag, at}

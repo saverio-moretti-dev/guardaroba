@@ -172,3 +172,57 @@ test('ripubblicazione: i campi e le impostazioni nuove passano, il resto no', ()
   assert.deepEqual([it.repostedAt, it.reposts, it.priceDropAt, it.hack], [5, 2, 7, undefined]);
   assert.equal(db.settings.repostHours, '10-13'); assert.equal(db.settings.evil, undefined);
 });
+
+test('calendario ripubblicazione: fasce in ora italiana, attesa dopo la conferma, pausa, coda vuota, tetto', async () => {
+  const C = await import('../api/calendario.js');
+  const R = C.romeTime;
+  const sat = R(2026, 12, 5, 8, 0); // sabato 5/12/2026 08:00 a Roma (07:00 UTC)
+  const old = (n) => ({ status: 'online', title: 'Capo ' + n, publishedAt: sat - 30 * DAY });
+  const db = (o = {}) => ({ items: { a: old('A'), b: old('B'), ...o.items }, settings: { repostDays: '6,0', repostHours: '9-24', repostEvery: '30', ...o.settings } });
+  const hm = (t) => new Date(t).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+  let a = C.repostAlerts(db(), sat);
+  assert.equal(hm(a[0].at), '09:00'); assert.equal(a[0].title, 'Vinted: ripubblica Capo A');
+  assert.equal(a.length, 60); // sab + dom, 9-24 ogni 30 min
+  assert.equal(hm(a[29].at), '23:30');
+  // conferma alle 10:07: il prossimo avviso alle 10:37, poi ogni 30 min
+  const now = R(2026, 12, 5, 10, 7);
+  a = C.repostAlerts(db({ items: { a: { ...old('A'), repostedAt: now } } }), now + MIN);
+  assert.equal(hm(a[0].at), '10:37'); assert.equal(hm(a[1].at), '11:07'); assert.equal(a[0].title, 'Vinted: ripubblica Capo B');
+  // nessuna conferma: l'avviso delle 09:30 resta finché non passa il passo successivo
+  a = C.repostAlerts(db(), R(2026, 12, 5, 9, 45));
+  assert.equal(hm(a[0].at), '09:30');
+  // «Basta per oggi»: niente fino a domenica
+  a = C.repostAlerts(db({ settings: { repostPauseUntil: String(R(2026, 12, 6)) } }), now);
+  assert.equal(new Date(a[0].at).toISOString(), new Date(R(2026, 12, 6, 9)).toISOString());
+  // fasce multiple e un giorno feriale escluso
+  a = C.repostAlerts(db({ settings: { repostHours: '10-11,18-19' } }), R(2026, 12, 3, 12)); // giovedì
+  assert.deepEqual(a.slice(0, 4).map((x) => hm(x.at)), ['10:00', '10:30', '18:00', '18:30']);
+  assert.equal(new Date(a[0].at).getUTCDate(), 5);
+  // coda vuota → niente
+  assert.deepEqual(C.repostAlerts({ items: { a: { status: 'online', publishedAt: sat } }, settings: {} }, sat), []);
+  // tetto del weekend raggiunto → niente questa settimana
+  a = C.repostAlerts(db({ settings: { repostMax: '1' }, items: { c: { status: 'online', repostedAt: R(2026, 12, 5, 9), title: 'C' } } }), R(2026, 12, 5, 12));
+  assert.ok(a.every((x) => x.at >= R(2026, 12, 12)));
+  // cambio d'ora: 29/3/2026 alle 09:00 italiane = 07:00 UTC
+  assert.equal(new Date(R(2026, 3, 29, 9)).toISOString(), '2026-03-29T07:00:00.000Z');
+  assert.equal(new Date(R(2026, 3, 28, 9)).toISOString(), '2026-03-28T08:00:00.000Z');
+  // ICS: VALARM all'ora dell'evento, testo con virgole protette
+  const t = C.ics([{ at: sat, title: 'Vinted: ripubblica a, b' }], 'https://x/');
+  assert.match(t, /DTSTART:20261205T070000Z\r\n/); assert.match(t, /TRIGGER:PT0S/); assert.match(t, /SUMMARY:Vinted: ripubblica a\\, b/);
+});
+
+test('calendario: token obbligatorio', async () => {
+  const C = await import('../api/calendario.js');
+  L.setStore(memStore());
+  const call = async (k) => { let code, body; const res = { setHeader() {}, status(c) { code = c; return this; }, send(b) { body = b; } }; await C.default({ query: { k }, headers: { host: 'h' } }, res); return { code, body }; };
+  await L.writeDb([{ op: 'upsert', id: 'cccccc01', data: { title: 't' } }], 'S');
+  assert.equal((await call('qualsiasi')).code, 404); // nessun token salvato
+  const tok = '0123456789abcdef0123456789abcdef';
+  await L.writeDb([{ op: 'settings', data: { calToken: tok } }], 'S');
+  assert.equal((await call(undefined)).code, 404);
+  assert.equal((await call(tok.slice(0, -1) + '0')).code, 404);
+  const ok = await call(tok); assert.equal(ok.code, 200); assert.match(ok.body, /^BEGIN:VCALENDAR/);
+  await L.writeDb([{ op: 'settings', data: { calToken: '' } }], 'S'); // revoca
+  assert.equal((await call(tok)).code, 404);
+});
+const MIN = 60e3;

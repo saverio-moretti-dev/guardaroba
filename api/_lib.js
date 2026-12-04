@@ -274,7 +274,7 @@ const ITEM_FIELDS = [
   'repostedAt', 'reposts', 'priceDropAt',
 ];
 const SETTINGS_KEYS = ['vintedProfile', 'redripNote', 'defaultParcel', 'descFooter', 'hashtags',
-  'repostDays', 'repostHours', 'repostEvery', 'repostMax', 'repostGap'];
+  'repostDays', 'repostHours', 'repostEvery', 'repostMax', 'repostGap', 'repostPauseUntil', 'calToken'];
 
 const isId = (s) => typeof s === 'string' && /^[a-z0-9]{6,16}$/.test(s);
 // Solo Cloudinary: le foto rimaste su Vercel Blob (store sospeso) sono state tolte dalle schede il 14/11/2026 (passo A2).

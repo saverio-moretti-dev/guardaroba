@@ -169,6 +169,9 @@ function repostCard(){
       <div class="two"><button class="btn" data-act="pricedrop" data-id="${next.id}" ${drop ? '' : 'disabled'}>Ribassa a ${drop ? esc(drop) + ' €' : '—'}</button>
       <button class="btn primary" data-act="repost" data-id="${next.id}">Ripubblica</button></div>`
     : `<div class="muted small">Nessun capo fermo da più di ${esc(c.repostGap)} giorni.</div>`}
+    ${(st => !st.calToken || !next || full ? '' : repostPaused()
+      ? `<div class="row"><span class="grow small muted">Avvisi in pausa fino a domani.</span><button class="btn" data-act="repostpause" data-v="0" style="min-height:40px">Riprendi</button></div>`
+      : `<button class="btn block" data-act="repostpause" data-v="1">Basta per oggi (niente avvisi)</button>`)(S.db.settings || {})}
   </div>`;
 }
 function repostDoneSheet(id){
@@ -307,7 +310,7 @@ function helpSheet(){
     ${Q('2 · Scheda', 'Scrivi titolo e descrizione: salva da sola. Altri campi (brand, taglia, prezzo…) si accendono in ⚙︎ → Campi della scheda.')}
     ${Q('3 · Copia su Vinted', 'Apri Vinted → Vendi. Nell\'app tocca un campo: è copiato. Incollalo su Vinted e passa al successivo. <b>Scarica tutto</b> salva le foto nella galleria (su iPhone tocca «Salva immagini» nel menu), così le trovi nel selettore di Vinted. Con <b>Seleziona…</b> scegli quali foto salvare o condividere. Alla fine salva come bozza su Vinted e tocca <b>Salvata bozza</b>.')}
     ${Q('4 · Pubblica', 'In <b>Pubblica</b> trovi la bozza di oggi: su Vinted apri Profilo → Bozze → Carica, poi tocca <b>Pubblicato</b>.')}
-    ${Q('5 · Ripubblicare i capi vecchi', 'In <b>Pubblica</b> → <b>Da ripubblicare</b> c\'è il capo online fermo da più tempo. Tocca <b>Ripubblica</b>: su Vinted <b>cancella prima il vecchio annuncio</b> (lo stesso capo non può stare online due volte), poi pubblicalo di nuovo copiando i campi e le foto come al punto 3, e tocca <b>Ripubblicato ✓</b> incollando il nuovo link. Il capo dopo esce 30 minuti più tardi. Se il capo ha dei cuori conviene <b>Ribassa di 1 €</b>: i cuori restano e Vinted avvisa chi li ha messi. L\'app non tocca mai Vinted da sola. Giorni, orari e limiti in ⚙︎.')}
+    ${Q('5 · Ripubblicare i capi vecchi', 'In <b>Pubblica</b> → <b>Da ripubblicare</b> c\'è il capo online fermo da più tempo. Tocca <b>Ripubblica</b>: su Vinted <b>cancella prima il vecchio annuncio</b> (lo stesso capo non può stare online due volte), poi pubblicalo di nuovo copiando i campi e le foto come al punto 3, e tocca <b>Ripubblicato ✓</b> incollando il nuovo link. Il capo dopo esce 30 minuti più tardi. Se il capo ha dei cuori conviene <b>Ribassa di 1 €</b>: i cuori restano e Vinted avvisa chi li ha messi. L\'app non tocca mai Vinted da sola. Giorni, orari e limiti in ⚙︎. Per gli avvisi: ⚙︎ → <b>Attiva gli avvisi</b> → <b>Aggiungi al calendario</b>; il telefono ti avvisa quando tocca a un capo e ripete l\'avviso finché non confermi (<b>Basta per oggi</b> li ferma fino a domani).')}
     ${Q('Spunte di stato', 'Da creare → Bozza → Pubblicata → Venduta. Toccale nella scheda per cambiare stato.')}
     ${Q('Redrip', 'Si usa dal computer in Chrome sul tuo guardaroba Vinted. Imposta il link del profilo in ⚙︎.')}
     ${Q('Installare l\'app', 'Android: Chrome → ⋮ → Installa app. iPhone: Safari → Condividi → Aggiungi a Home.')}
@@ -330,6 +333,14 @@ async function activate(code, name){
   if (name){ S.me = name; LS.set('me', name); }
   S.authed = true;
   await pull(); flush(); restorePending(); drainInbox();
+}
+function calHtml(){
+  const tok = (S.db.settings || {}).calToken;
+  if (!tok) return `<div class="small muted">Un calendario sul telefono ti avvisa quando tocca ripubblicare: un avviso alla volta, ripetuto ogni tanto finché non confermi.</div>
+    <button type="button" class="btn block" data-a="calnew" style="margin-top:8px">Attiva gli avvisi</button>`;
+  return `<div class="small muted">Tocca «Aggiungi al calendario» sul telefono e conferma «Iscriviti». Il telefono lo aggiorna da solo (fino a 15 minuti di ritardo).</div>
+    <a class="btn primary block" href="${esc(calLink(tok, 'webcal:'))}" style="margin-top:8px">Aggiungi al calendario</a>
+    <div class="two" style="margin-top:8px"><button type="button" class="btn" data-a="calcopy">Copia link</button><button type="button" class="btn" data-a="calnew">Nuovo link</button></div>`;
 }
 function settingsSheet(){
   const st = S.db.settings || {};
@@ -360,6 +371,7 @@ function settingsSheet(){
       <div class="two"><div class="field"><label class="f" for="s_rpe">Ogni (minuti)</label><input class="t" id="s_rpe" inputmode="numeric" value="${esc(rp.repostEvery)}"></div>
       <div class="field"><label class="f" for="s_rpm">Max a weekend</label><input class="t" id="s_rpm" inputmode="numeric" placeholder="nessuno" value="${esc(rp.repostMax)}"></div></div>
       <div class="field"><label class="f" for="s_rpg">Stesso capo al massimo ogni (giorni)</label><input class="t" id="s_rpg" inputmode="numeric" value="${esc(rp.repostGap)}"></div>
+      <div class="field"><label class="f">Avvisi sul telefono</label><div id="s_cal">${calHtml()}</div></div>
     </div>
     <div class="sec"><h4>Campi della scheda</h4>
       <div class="small muted">Titolo e descrizione ci sono sempre. Accendi gli altri che ti servono (su questo telefono).</div>
@@ -396,7 +408,11 @@ function settingsSheet(){
     if (rd){ const v = rd.dataset.rpday; rpDays.has(v) ? rpDays.delete(v) : rpDays.add(v); rd.classList.toggle('on', rpDays.has(v)); return; }
     const a = e.target.closest('[data-a]'); if (!a) return;
     const act = a.dataset.a;
-    if (act === 'activate'){
+    if (act === 'calnew'){
+      if ((S.db.settings || {}).calToken && !(await ask('Il link vecchio smetterà di funzionare: dovrai aggiungere di nuovo il calendario. Continuare?', 'Nuovo link'))) return;
+      queue({op:'settings', data:{calToken:newCalToken()}}); await flush(); $('#s_cal', s).innerHTML = calHtml();
+    } else if (act === 'calcopy'){ toast(await copyText(calLink(S.db.settings.calToken)) ? 'Link copiato' : 'Copia non riuscita');
+    } else if (act === 'activate'){
       a.disabled = true; $('#s_err', s).textContent = '';
       try{
         await activate($('#s_code', s).value, $('#s_me', s).value.trim());
@@ -505,6 +521,7 @@ function bind(){
       case 'mark-online': setStatus(S.editId, 'online'); toast('Segnato come pubblicato'); backToList(); break;
       case 'repost': await flush(); delete S.copied[d.id]; go('copy', d.id); break;
       case 'reposted': repostDoneSheet(S.editId); break;
+      case 'repostpause': queue({op:'settings', data:{repostPauseUntil: d.v === '1' ? String(endOfToday()) : ''}}); refresh(); toast(d.v === '1' ? 'Niente avvisi fino a domani' : 'Avvisi ripresi'); break;
       case 'pricedrop': {
         const it = S.db.items[d.id], np = minusOne(it.price); if (!np) break;
         if (!(await ask(`Prezzo ${it.price} € → ${np} €. Poi cambialo anche su Vinted (annuncio → Modifica).`, 'Ribassa'))) break;

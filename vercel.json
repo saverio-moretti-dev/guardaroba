@@ -14,6 +14,10 @@
     {
       "source": "/icon-maskable-512.png",
       "destination": "/api/icon?s=512&m=1"
+    },
+    {
+      "source": "/calendario.ics",
+      "destination": "/api/calendario"
     }
   ],
   "headers": [

@@ -138,8 +138,27 @@ async function run(label, browserType, launch, ctxOpts, id) {
     const p0 = (await state()).db.items[did].price;
     await page.tap('#repost [data-act="pricedrop"]'); await sleep(200); await page.tap('.sheet [data-a="si"]');
     const ds = await until(async () => { const it = (await state()).db.items[did]; return it.priceDropAt ? it : null; }, 10000);
-    const exp = { '12': '11', '15,50': '14,5', '15': '14' }[p0];
+    const exp = { '12': '11', '15,50': '14,50', '15': '14' }[p0];
     check('Ribassa di 1 €: prezzo giusto e capo fuori dalla coda', !!ds && ds.price === exp && !(await page.evaluate((d) => repostQueue().some((i) => i.id === d), did)), ds ? `${p0} → ${ds.price}` : 'non salvato');
+
+    // avvisi: calendario in abbonamento con token, «Basta per oggi»
+    const tok0 = (await state()).db.settings.calToken;
+    await page.evaluate(() => settingsSheet()); await sleep(300);
+    await page.tap('[data-a="calnew"]'); await sleep(200);
+    if (await page.$('.sheet [data-a="si"]')) await page.tap('.sheet [data-a="si"]'); // il secondo browser rigenera: conferma revoca
+    const tok = await until(async () => { const t = (await state()).db.settings.calToken; return t && t !== tok0 ? t : null; }, 10000);
+    const link = await page.evaluate(() => document.querySelector('#s_cal a')?.getAttribute('href') || '');
+    const cal = tok ? await (await fetch(`${BASE}/api/calendario?k=${tok}`)).text() : '';
+    const oldCode = tok0 ? (await fetch(`${BASE}/api/calendario?k=${tok0}`)).status : 404;
+    check('avvisi: token nuovo, link webcal, calendario con avvisi, vecchio link revocato', !!tok && link === `webcal://localhost:${PORT}/calendario.ics?k=${tok}` && /BEGIN:VCALENDAR[\s\S]*TRIGGER:PT0S/.test(cal) && oldCode === 404 && (await fetch(`${BASE}/api/calendario?k=sbagliato`)).status === 404, `${(cal.match(/BEGIN:VEVENT/g) || []).length} avvisi, vecchio ${oldCode}`);
+    await page.evaluate(() => { document.querySelectorAll('.sheet-bg').forEach((b) => b.remove()); go('publish'); }); await page.evaluate(skipWait); await sleep(300);
+    await page.tap('#repost [data-act="repostpause"][data-v="1"]');
+    const paused = await until(async () => { const v = +(await state()).db.settings.repostPauseUntil; return v > Date.now() ? v : null; }, 10000);
+    const pausedCal = await (await fetch(`${BASE}/api/calendario?k=${tok}`)).text();
+    const pauseUi = await page.evaluate(() => !!document.querySelector('#repost [data-act="repostpause"][data-v="0"]'));
+    await page.tap('#repost [data-act="repostpause"][data-v="0"]');
+    const resumed = await until(async () => !(await state()).db.settings.repostPauseUntil, 10000);
+    check('Basta per oggi: pausa salvata, niente avvisi oggi, Riprendi la toglie', !!paused && pauseUi && !!resumed && [...pausedCal.matchAll(/DTSTART:(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/g)].every(([, y, mo, d, h, mi]) => Date.UTC(y, mo - 1, d, h, mi) >= paused), `pausa ${!!paused}, ripresa ${!!resumed}`);
 
     check('nessun errore JavaScript', !errors.length, errors.join(' | '));
   } catch (e) {

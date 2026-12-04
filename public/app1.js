@@ -439,11 +439,17 @@ function markReposted(id, url){
   if (url) data.vintedUrl = url;
   queue({op:'upsert', id, data});
 }
+// Avvisi: calendario in abbonamento (api/calendario.js), il token in settings.calToken si rigenera per revocare il vecchio link
+const calLink = (tok, scheme = location.protocol) => `${scheme}//${location.host}/calendario.ics?k=${tok}`;
+const newCalToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+const repostPaused = () => +(S.db.settings || {}).repostPauseUntil > Date.now();
+function endOfToday(){ const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); }
 // «15» → «14», «15,50» → «14,50»; null se non si può ribassare
 function minusOne(price){
   const p = parseFloat(String(price || '').replace(',', '.'));
   if (!(p > 1)) return null;
-  return String(Math.round((p - 1) * 100) / 100).replace('.', ',');
+  const n = Math.round((p - 1) * 100) / 100;
+  return (Number.isInteger(n) ? String(n) : n.toFixed(2)).replace('.', ',');
 }
 
 // Clipboard
