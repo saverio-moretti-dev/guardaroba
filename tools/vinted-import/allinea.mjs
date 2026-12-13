@@ -5,6 +5,8 @@
 //   node tools/vinted-import/allinea.mjs --diff   quali annunci vanno (ri)scaricati: nuovi o con titolo cambiato
 //   node tools/vinted-import/allinea.mjs --dry    cosa cambierebbe nell'app, senza scrivere
 //   node tools/vinted-import/allinea.mjs [id...]  scrive nell'app (tutti, o solo gli id Vinted indicati)
+//   --abbina <idVinted>=<idApp>   abbinamento deciso da una persona guardando le foto (titoli diversi); ripetibile
+//   --foto-ridotte                foto prese senza login (f800): non sostituisce foto già presenti e segna la scheda
 // Non cancella e non tocca mai articoli dell'app che non corrispondono a un annuncio attivo: li elenca e basta.
 import { readdir, readFile, rename, access } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -21,7 +23,10 @@ const ROOT = join(REPO, 'vinted-articoli');
 const ELENCO = join(ROOT, 'elenco.json');
 const args = process.argv.slice(2);
 const diff = args.includes('--diff'), dry = args.includes('--dry');
-const only = args.filter((a) => !a.startsWith('--'));
+const ridotte = args.includes('--foto-ridotte');
+const pairs = new Map(args.flatMap((a, i) => args[i - 1] === '--abbina' ? [a.split('=')] : []));
+const only = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--abbina');
+const NOTA = 'Foto ridotte da Vinted: per ripubblicare servono le originali dal telefono.';
 
 const newId = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).slice(-12); // come public/app1.js
 const norm = (s) => String(s || '').trim().toLowerCase();
@@ -44,7 +49,7 @@ console.log(`Elenco Vinted del ${elenco.at}: ${elenco.items.length} annunci atti
 // cartelle per id Vinted
 const folders = new Map();
 for (const d of await readdir(ROOT, { withFileTypes: true })) {
-  if (!d.isDirectory()) continue;
+  if (!d.isDirectory() || !/^\d+-/.test(d.name)) continue; // solo cartelle <idVinted>-<slug>: altre (note, ricerche) si ignorano
   const dir = join(ROOT, d.name);
   const [title, ...rest] = (await readFile(join(dir, 'testo.txt'), 'utf8')).split('\n\n');
   const photos = (await readdir(dir)).filter((f) => /^\d+\.(jpg|jpeg|png|webp)$/i.test(f)).sort();
@@ -63,7 +68,8 @@ if (diff) {
 const db = await api('/api/db');
 const items = Object.values(db.items);
 const linked = new Map(items.filter((i) => vid(i.vintedUrl)).map((i) => [vid(i.vintedUrl), i]));
-const used = new Set([...linked.values()].map((i) => i.id));
+for (const [v, a] of pairs) { if (!db.items[a]) throw new Error(`--abbina: articolo ${a} non c'è nell'app`); linked.set(v, db.items[a]); }
+const used = new Set(); // solo gli articoli abbinati a un annuncio ATTIVO: un link a un annuncio sparito finisce tra gli orfani
 let nNew = 0, nUpd = 0, nSame = 0, nMiss = 0;
 
 for (const v of elenco.items) {
@@ -77,7 +83,8 @@ for (const v of elenco.items) {
   if (!it?.publishedAt) want.publishedAt = Date.now();
   const changed = Object.keys(want).filter((k) => k !== 'publishedAt' && String(it?.[k] ?? '') !== String(want[k]));
   // foto: si rifanno solo se il numero è diverso (ogni foto costa una scrittura sul piano gratuito)
-  const redoPhotos = !it || (it.photos || []).length !== f.photos.length;
+  const redoPhotos = !it || (ridotte ? !(it.photos || []).length : (it.photos || []).length !== f.photos.length);
+  if (ridotte && redoPhotos && !String(it?.notes || '').includes(NOTA)) want.notes = [it?.notes, NOTA].filter(Boolean).join('\n');
   if (it && !changed.length && !redoPhotos) { nSame++; continue; }
   const what = it ? `AGGIORNO ${changed.join(',')}${redoPhotos ? `,foto ${(it.photos || []).length}→${f.photos.length}` : ''}` : `NUOVO ${f.photos.length} foto`;
   if (dry) { console.log(`[prova] ${what}: ${f.title}`); it ? nUpd++ : nNew++; continue; }

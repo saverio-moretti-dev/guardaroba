@@ -26,7 +26,7 @@ for (const id of ids) {
   let d = 0, e = s;
   for (; e < html.length; e++) { const c = html[e]; if (c === '[') d++; else if (c === ']') { d--; if (!d) break; } }
   const ph = JSON.parse(html.slice(s, e + 1)).sort((a, b) => a.image_no - b.image_no);
-  const data = { id, title: ld.name, description: ld.description, photos: ph.map((p) => p.full_size_url) };
+  const data = { id, title: ld.name, description: ld.description, photos: ph.map((p) => p.full_size_url || p.url) }; // senza login full_size_url è null: resta la ridotta (f800)
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   a.download = `vinted-${id}.json`;
