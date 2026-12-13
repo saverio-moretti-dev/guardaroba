@@ -34,6 +34,13 @@ lettera: si usano solo per casi rari, lanciati a mano, mai programmati.
    vengono solo elencati: venduti o ritirati lo decide una persona.
 5. **Verifica**: rilanciare `--dry`, che deve dire «Nuovi 0, aggiornati 0».
 
+**Senza login (vista pubblica, dal 13/12/2026).** `elenco.js` ed `estrai.js` funzionano anche sul profilo pubblico, ma
+Vinted dà solo foto ridotte (f800). In quel caso `allinea.mjs` va lanciato **sempre** con `--foto-ridotte` (non
+sostituisce le foto già nell'app, segna le schede nuove); senza, rimpiazzerebbe con le ridotte le foto originali di
+ogni scheda con un numero di foto diverso. Gli abbinamenti decisi guardando le foto si passano con
+`--abbina <idVinted>=<idApp>`. Flag sempre scritti per intero (in zsh `$VAR` non si spezza in più argomenti) e
+prova a vuoto con la stessa identica riga più `--dry`.
+
 ## Spostare le foto su Cloudinary
 `foto-cloudinary.mjs` ricarica su Cloudinary le foto degli articoli Vinted usando le copie in `vinted-articoli/`
 (gli stessi file caricati la prima volta) e sostituisce gli indirizzi nell'app. Tocca un articolo solo se numero,
