@@ -21,9 +21,9 @@ function refresh(){
 
 function viewTabs(){
   const nComp = items().filter(i => i.status === 'compilare').length;
-  const nBozze = items().filter(i => i.status === 'bozza').length;
+  const nPub = items().filter(i => i.status === 'bozza').length + repostQueue().length; // bozze + capi da ripubblicare
   const t = (v, ic, label, badge) => `<button data-go="${v}" class="${S.view===v?'on':''}">${ic}${label}${badge?`<span class="badge">${badge}</span>`:''}</button>`;
-  return `<nav class="tabs"><div class="in">${t('foto', I.cam, 'Foto', S.folder && S.folder.photos.length ? S.folder.photos.length : '')}${t('items', I.list, 'Articoli', nComp)}${t('publish', I.send, 'Pubblica', nBozze)}</div></nav>`;
+  return `<nav class="tabs"><div class="in">${t('foto', I.cam, 'Foto', S.folder && S.folder.photos.length ? S.folder.photos.length : '')}${t('items', I.list, 'Articoli', nComp)}${t('publish', I.send, 'Pubblica', nPub)}</div></nav>`;
 }
 function topBar(title){
   return `<header class="top"><h1>${esc(title)}</h1><span id="savebar" class="savebar"></span>${S.authed ? '' : '<button class="pill-btn" data-act="settings">Attiva</button>'}<button class="iconbtn" data-act="help" aria-label="Aiuto">?</button><button class="iconbtn" data-act="settings" aria-label="Impostazioni">${I.gear}</button></header>`;
@@ -136,6 +136,7 @@ function viewPublish(){
   const profile = (S.db.settings || {}).vintedProfile;
   const next = bozze[0];
   return `<div class="wrap">${topBar('Pubblica')}
+    ${next ? '' : repostCard()}
     <div class="card stack ${next ? 'today' : ''}">
       <div class="row"><b class="grow">Oggi</b>${pubOggi.length ? `<span class="small muted">${pubOggi.length} pubblicat${pubOggi.length === 1 ? 'a' : 'e'} ✓</span>` : ''}</div>
       ${next ? `<div class="list">${itemRow(next)}</div>
@@ -143,7 +144,7 @@ function viewPublish(){
         <button class="btn primary" data-act="published" data-id="${next.id}">Pubblicato ✓</button></div>`
       : `<div class="muted small">Nessuna bozza in coda.</div>`}
     </div>
-    ${repostCard()}
+    ${next ? repostCard() : ''}
     <h3 style="margin:22px 0 10px;font-size:16px">Bozze (${bozze.length})</h3>
     ${bozze.length ? `<div class="list">${bozze.map(itemRow).join('')}</div>` : '<div class="muted small">—</div>'}
     <h3 style="margin:22px 0 10px;font-size:16px">Pronti da copiare (${pronti.length})</h3>
@@ -209,7 +210,8 @@ function viewEdit(){
       : `<div class="two"><button class="btn soft" data-act="cam-item">${I.cam}Scatta</button><button class="btn soft" data-act="gal-item">${I.gal}Galleria</button></div>
       ${it.photos.length ? `<div class="two"><button class="btn" data-act="dl">${I.dl}Scarica tutto</button><button class="btn" data-act="selstart">Seleziona…</button></div>` : ''}`}
     </div>
-    <button class="btn primary block big" data-act="copymode" style="margin:14px 0">${I.copy}Copia su Vinted</button>
+    ${it.status === 'online' ? `<button class="btn primary block big" data-act="repost" data-id="${it.id}" style="margin:14px 0">${I.copy}Ripubblica su Vinted</button>`
+    : `<button class="btn primary block big" data-act="copymode" style="margin:14px 0">${I.copy}Copia su Vinted</button>`}
     <div class="card">
       ${tf('title', 'Titolo', 'es. Maglione Zara in lana beige', 'text', 'maxlength="100"')}
       <div class="small muted" style="margin-top:4px;display:flex;justify-content:space-between"><span id="tcount">${(it.title||'').length}/100</span>${canGen ? `<button type="button" class="small" style="color:var(--acc);font-weight:600" data-act="gentitle">Genera</button>` : ''}</div>
@@ -283,7 +285,7 @@ function viewCopy(){
   const repost = it.status === 'online'; // un capo già online si ripubblica: prima si cancella il vecchio annuncio
   const missing = [!v.title && 'titolo', !v.description && 'descrizione', shown('price') && !v.price && 'prezzo', shown('condition') && !v.condition && 'condizioni', shown('size') && !v.size && 'taglia'].filter(Boolean);
   return `<div class="wrap">
-    <div class="sub"><button class="iconbtn" data-act="back" aria-label="Indietro">${I.back}</button><h2>Copia su Vinted</h2><button class="iconbtn" data-act="help" aria-label="Aiuto">?</button></div>
+    <div class="sub"><button class="iconbtn" data-act="back" aria-label="Indietro">${I.back}</button><h2>${repost ? 'Ripubblica su Vinted' : 'Copia su Vinted'}</h2><button class="iconbtn" data-act="help" aria-label="Aiuto">?</button></div>
     ${missing.length ? `<div class="hint" style="margin-bottom:12px;color:var(--warn)">Mancano: ${missing.join(', ')}</div>` : ''}
     ${repost ? `<div class="card stack" style="margin-bottom:12px"><b>1 · Prima cancella il vecchio annuncio</b>
       <div class="small muted">Su Vinted lo stesso capo non può stare online due volte: cancella il vecchio, poi pubblica il nuovo con i campi qui sotto.</div>
@@ -310,7 +312,7 @@ function helpSheet(){
     ${Q('2 · Scheda', 'Scrivi titolo e descrizione: salva da sola. Altri campi (brand, taglia, prezzo…) si accendono in ⚙︎ → Campi della scheda.')}
     ${Q('3 · Copia su Vinted', 'Apri Vinted → Vendi. Nell\'app tocca un campo: è copiato. Incollalo su Vinted e passa al successivo. <b>Scarica tutto</b> salva le foto nella galleria (su iPhone tocca «Salva immagini» nel menu), così le trovi nel selettore di Vinted. Con <b>Seleziona…</b> scegli quali foto salvare o condividere. Alla fine salva come bozza su Vinted e tocca <b>Salvata bozza</b>.')}
     ${Q('4 · Pubblica', 'In <b>Pubblica</b> trovi la bozza di oggi: su Vinted apri Profilo → Bozze → Carica, poi tocca <b>Pubblicato</b>.')}
-    ${Q('5 · Ripubblicare i capi vecchi', 'In <b>Pubblica</b> → <b>Da ripubblicare</b> c\'è il capo online fermo da più tempo. Tocca <b>Ripubblica</b>: su Vinted <b>cancella prima il vecchio annuncio</b> (lo stesso capo non può stare online due volte), poi pubblicalo di nuovo copiando i campi e le foto come al punto 3, e tocca <b>Ripubblicato ✓</b> incollando il nuovo link. Il capo dopo esce 30 minuti più tardi. Se il capo ha dei cuori conviene <b>Ribassa di 1 €</b>: i cuori restano e Vinted avvisa chi li ha messi. L\'app non tocca mai Vinted da sola. Giorni, orari e limiti in ⚙︎. Per gli avvisi: ⚙︎ → <b>Attiva gli avvisi</b> → <b>Aggiungi al calendario</b>; il telefono ti avvisa quando tocca a un capo e ripete l\'avviso finché non confermi (<b>Basta per oggi</b> li ferma fino a domani).')}
+    ${Q('5 · Ripubblicare i capi vecchi', 'In <b>Pubblica</b> → <b>Da ripubblicare</b> c\'è il capo online fermo da più tempo; ogni capo online si ripubblica anche dalla sua scheda con <b>Ripubblica su Vinted</b>. Tocca <b>Ripubblica</b>: su Vinted <b>cancella prima il vecchio annuncio</b> (lo stesso capo non può stare online due volte), poi pubblicalo di nuovo copiando i campi e le foto come al punto 3, e tocca <b>Ripubblicato ✓</b> incollando il nuovo link. Il capo dopo esce 30 minuti più tardi. Se il capo ha dei cuori conviene <b>Ribassa di 1 €</b>: i cuori restano e Vinted avvisa chi li ha messi. L\'app non tocca mai Vinted da sola. Giorni, orari e limiti in ⚙︎. Per gli avvisi: ⚙︎ → <b>Attiva gli avvisi</b> → <b>Aggiungi al calendario</b>; il telefono ti avvisa quando tocca a un capo e ripete l\'avviso finché non confermi (<b>Basta per oggi</b> li ferma fino a domani).')}
     ${Q('Spunte di stato', 'Da creare → Bozza → Pubblicata → Venduta. Toccale nella scheda per cambiare stato.')}
     ${Q('Redrip', 'Si usa dal computer in Chrome sul tuo guardaroba Vinted. Imposta il link del profilo in ⚙︎.')}
     ${Q('Installare l\'app', 'Android: Chrome → ⋮ → Installa app. iPhone: Safari → Condividi → Aggiungi a Home.')}

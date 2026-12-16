@@ -141,6 +141,20 @@ async function run(label, browserType, launch, ctxOpts, id) {
     const exp = { '12': '11', '15,50': '14,50', '15': '14' }[p0];
     check('Ribassa di 1 €: prezzo giusto e capo fuori dalla coda', !!ds && ds.price === exp && !(await page.evaluate((d) => repostQueue().some((i) => i.id === d), did)), ds ? `${p0} → ${ds.price}` : 'non salvato');
 
+    // «Ripubblica su Vinted» dalla scheda di un capo online, anche se non è in coda (collaudo12 è recente)
+    const badge = await page.evaluate(() => ({ b: document.querySelector('[data-go="publish"] .badge')?.textContent || '', exp: String(items().filter((i) => i.status === 'bozza').length + repostQueue().length) }));
+    check('scheda Pubblica: il numero conta bozze + da ripubblicare', badge.b === badge.exp, `${badge.b} / atteso ${badge.exp}`);
+    const r0 = (await state()).db.items.collaudo12;
+    await page.evaluate(() => { go('items'); openEdit('collaudo12'); }); await sleep(300);
+    const eb = await page.evaluate(() => ({ rp: !!document.querySelector('[data-act="repost"][data-id="collaudo12"]'), copy: !!document.querySelector('[data-act="copymode"]') }));
+    await page.tap('[data-act="repost"][data-id="collaudo12"]'); await sleep(300);
+    const ev = await page.evaluate(() => ({ view: S.view, h: document.querySelector('.sub h2')?.textContent, btn: !!document.querySelector('[data-act="reposted"]') }));
+    await page.tap('[data-act="reposted"]'); await sleep(200);
+    const u12 = 'https://www.vinted.it/items/collaudo12-' + label.replace(/\W+/g, ''); // diverso per browser: il server è lo stesso
+    await page.fill('#rp_url', u12); await page.tap('.sheet [data-a="ok"]');
+    const r12 = await until(async () => { const it = (await state()).db.items.collaudo12; return it.vintedUrl === u12 ? it : null; }, 10000);
+    check('scheda capo online: «Ripubblica su Vinted» → copia → Ripubblicato salva', eb.rp && !eb.copy && ev.view === 'copy' && ev.h === 'Ripubblica su Vinted' && ev.btn && !!r12 && r12.reposts === (+r0.reposts || 0) + 1 && r12.repostedAt > (r0.repostedAt || 0), JSON.stringify({ ...eb, ...ev, reposts: r12?.reposts }));
+
     // avvisi: calendario in abbonamento con token, «Basta per oggi»
     const tok0 = (await state()).db.settings.calToken;
     await page.evaluate(() => settingsSheet()); await sleep(300);
