@@ -89,7 +89,7 @@ function itemRow(it){
   return `<button class="it" data-open="${it.id}">
     ${cover ? miniImg(cover.url, 256) : `<span class="ph"></span>`}
     <span class="grow"><div class="ti">${esc(it.title || [it.brand, it.category].filter(Boolean).join(' ') || 'Senza titolo')}</div>
-    <div class="small muted" style="margin:2px 0 5px">${esc([it.size && 'Tg ' + it.size, it.owner].filter(Boolean).join(' · '))}${it.photos ? ` · ${it.photos.length} foto` : ''}</div>
+    <div class="small muted" style="margin:2px 0 5px">${esc([it.size && 'Tg ' + it.size, it.owner, it.photos && it.photos.length + ' foto'].filter(Boolean).join(' · '))}</div>
     ${it.status === 'online' ? onlineInfo(S.db.items[it.id]) : stepsMini(it)}</span>
     <span class="price">${it.status === 'venduto' && it.soldPrice ? esc(it.soldPrice) + ' €' : it.price ? esc(it.price) + ' €' : it.status === 'online' && S.db.items[it.id].price ? esc(S.db.items[it.id].price) + ' €' : ''}</span>
   </button>`;
@@ -101,7 +101,7 @@ const onSince = (it) => Math.max(it.repostedAt || 0, it.publishedAt || 0);
 const daysOn = (it) => onSince(it) ? Math.round((new Date().setHours(0,0,0,0) - new Date(onSince(it)).setHours(0,0,0,0)) / 864e5) : null;
 function onlineInfo(it){
   const d = daysOn(it);
-  return `<span class="small muted onl">${d == null ? 'online' : d === 0 ? 'online da oggi' : `online da ${d} ${d === 1 ? 'giorno' : 'giorni'}`}${it.favs !== undefined && it.favs !== '' ? ` · ♥ ${esc(it.favs)}` : ''}${+it.reposts ? ` · ripubblicato ${it.reposts}×` : ''}</span>`;
+  return `<span class="small muted onl">${d == null ? 'online' : d === 0 ? 'online da oggi' : `online da ${d} ${d === 1 ? 'giorno' : 'giorni'}`}${it.favs !== undefined && it.favs !== '' ? ` · ♥&nbsp;${esc(it.favs)}` : ''}${+it.reposts ? ` · ripubblicato ${it.reposts}×` : ''}</span>`;
 }
 const SORTS = [['recenti','Recenti'],['giorni','Più vecchi'],['cuori','Più cuori'],['prezzo','Prezzo']];
 function viewItems(){
@@ -117,10 +117,11 @@ function viewItems(){
   const rk = (i) => S.rank.get(i.id) || 0;
   list.sort((a,b) => rk(b) - rk(a));
   const sort = S.filter === 'online' ? LS.get('sortOnline', 'recenti') : 'recenti';
-  const by = {giorni: (i) => -onSince(i), cuori: (i) => +i.favs || 0, prezzo: (i) => num(i.price)}[sort];
-  // «Più vecchi» a parità di data (Vinted dà solo «3 mesi fa»): prima l'id Vinted più basso, cioè l'annuncio più vecchio
+  // in Pubblicate «Recenti» = pubblicati da meno tempo (l'ultima modifica lì non dice niente: le date importate cambiano tutte insieme)
+  const by = {recenti: S.filter === 'online' && onSince, giorni: (i) => -onSince(i), cuori: (i) => +i.favs || 0, prezzo: (i) => num(i.price)}[sort];
+  // a parità di data (Vinted dà solo «3 mesi fa») decide l'id Vinted: più basso = annuncio più vecchio
   const vid = (i) => +(String(i.vintedUrl || '').match(/items\/(\d+)/) || [])[1] || Infinity;
-  if (by) list.sort((a,b) => by(b) - by(a) || (sort === 'giorni' ? vid(a) - vid(b) || 0 : 0)); // a parità resta l'ordine di prima (sort stabile)
+  if (by) list.sort((a,b) => by(b) - by(a) || (sort === 'giorni' ? vid(a) - vid(b) || 0 : sort === 'recenti' ? vid(b) - vid(a) || 0 : 0)); // a parità resta l'ordine di prima (sort stabile)
   const all = items();
   const sold = all.filter(i => i.status === 'venduto');
   const incasso = sold.reduce((s,i) => s + num(i.soldPrice || i.price), 0);

@@ -144,6 +144,10 @@ async function run(label, browserType, launch, ctxOpts, id) {
       return ids;
     });
     check('Pubblicate: «Più vecchi» a parità di data mette prima l\'id Vinted più basso', tie.join() === 'collaudo14,collaudo13', tie.join());
+    // «Recenti» in Pubblicate = pubblicato da meno tempo, non ultima modifica
+    await page.tap('[data-sort="recenti"]'); await sleep(200);
+    const rec = await page.evaluate(() => ({ first: document.querySelector('.list [data-open]')?.dataset.open, newest: items().filter((i) => i.status === 'online').sort((a, b) => onSince(b) - onSince(a))[0].id }));
+    check('Pubblicate: «Recenti» mette prima il pubblicato da meno tempo', rec.first === rec.newest, `primo ${rec.first} (atteso ${rec.newest})`);
     // Ripubblica dalla scheda (collaudo12 è recente: nessuna coda decide)
     const r0 = (await state()).db.items.collaudo12;
     await page.evaluate(() => openEdit('collaudo12')); await sleep(300);
