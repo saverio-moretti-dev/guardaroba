@@ -121,6 +121,8 @@ async function run(label, browserType, launch, ctxOpts, id) {
     await page.tap('[data-sort="giorni"]'); await sleep(200);
     const ls = await page.evaluate(() => ({ ids: [...document.querySelectorAll('.list [data-open]')].map((b) => b.dataset.open), oldest: items().filter((i) => i.status === 'online').sort((a, b) => onSince(a) - onSince(b))[0].id, txt: document.querySelector('[data-open="collaudo11"]')?.textContent || '', price: shown('price') }));
     check('Pubblicate: «Più vecchi» mette prima il più vecchio, riga con prezzo e giorni', ls.ids[0] === ls.oldest && /online da 90 giorni/.test(ls.txt) && /12 €/.test(ls.txt), `primo ${ls.ids[0]} (atteso ${ls.oldest}), «${ls.txt.replace(/\s+/g, ' ').trim()}»`);
+    const giorni = await page.evaluate(() => [daysOn({ publishedAt: new Date().setHours(0, 0, 0, 0) - 1 }), daysOn({ publishedAt: Date.now() - 1000 })]);
+    check('giorni online contati a calendario (ieri sera = 1, poco fa = 0)', giorni[0] === 1 && giorni[1] === 0, JSON.stringify(giorni));
     // cuori scritti a mano → salvati, nello storico, ordinamento «Più cuori»
     await page.evaluate(() => openEdit('collaudo13')); await sleep(300);
     await page.fill('#f_favs', '7'); await page.locator('#f_favs').blur(); await sleep(300);

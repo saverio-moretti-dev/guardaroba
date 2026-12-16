@@ -97,7 +97,8 @@ function itemRow(it){
 
 // Capo in vendita: cuori e da quanti giorni è su Vinted (dall'ultima pubblicazione o ripubblicazione)
 const onSince = (it) => Math.max(it.repostedAt || 0, it.publishedAt || 0);
-const daysOn = (it) => onSince(it) ? Math.floor((Date.now() - onSince(it)) / 864e5) : null;
+// giorni di calendario (come le date dello storico): pubblicato il 13, oggi 16 → 3; round assorbe il cambio d'ora
+const daysOn = (it) => onSince(it) ? Math.round((new Date().setHours(0,0,0,0) - new Date(onSince(it)).setHours(0,0,0,0)) / 864e5) : null;
 function onlineInfo(it){
   const d = daysOn(it);
   return `<span class="small muted onl">${d == null ? 'online' : d === 0 ? 'online da oggi' : `online da ${d} ${d === 1 ? 'giorno' : 'giorni'}`}${it.favs !== undefined && it.favs !== '' ? ` · ♥ ${esc(it.favs)}` : ''}${+it.reposts ? ` · ripubblicato ${it.reposts}×` : ''}</span>`;
