@@ -1,5 +1,5 @@
 // Server di prova: usa i VERI handler in api/ con un archivio in memoria e un finto Cloudinary.
-// Avvio: APP_CODE=6gfy6gbx node test/mock-server.mjs [porta]
+// Avvio: APP_CODE=testcode node test/mock-server.mjs [porta]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +(process.argv[2] || 8787);
 const BASE = `http://localhost:${PORT}`;
-process.env.APP_CODE ||= '6gfy6gbx';
+process.env.APP_CODE ||= 'testcode';
 process.env.CLOUDINARY_URL = 'cloudinary://mockkey:mocksecret@mockcloud'; // finto: /api/upload vero firma, /cldup controlla la firma
 
 const L = await import(path.join(ROOT, 'api/_lib.js'));
