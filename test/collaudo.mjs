@@ -132,6 +132,18 @@ async function run(label, browserType, launch, ctxOpts, id) {
     await page.evaluate(() => go('items')); await sleep(200); await page.tap('[data-sort="cuori"]'); await sleep(200);
     const first = await page.evaluate(() => document.querySelector('.list [data-open]')?.dataset.open);
     check('Pubblicate: «Più cuori» mette prima il capo con più cuori', first === 'collaudo13', `primo ${first}`);
+    // «Più vecchi» a parità di data: prima l'id Vinted più basso (modifica solo in pagina, poi ripristinata)
+    await page.tap('[data-sort="giorni"]'); await sleep(200);
+    const tie = await page.evaluate(() => {
+      const a = S.db.items.collaudo13, b = S.db.items.collaudo14, F = ['publishedAt', 'repostedAt', 'vintedUrl'];
+      const keep = [a, b].map((x) => F.map((f) => x[f]));
+      Object.assign(a, { publishedAt: 1, repostedAt: 0, vintedUrl: 'https://www.vinted.it/items/200' });
+      Object.assign(b, { publishedAt: 1, repostedAt: 0, vintedUrl: 'https://www.vinted.it/items/100' });
+      go('items'); const ids = [...document.querySelectorAll('.list [data-open]')].map((x) => x.dataset.open).slice(0, 2);
+      [a, b].forEach((x, i) => F.forEach((f, j) => { x[f] = keep[i][j]; })); go('items');
+      return ids;
+    });
+    check('Pubblicate: «Più vecchi» a parità di data mette prima l\'id Vinted più basso', tie.join() === 'collaudo14,collaudo13', tie.join());
     // Ripubblica dalla scheda (collaudo12 è recente: nessuna coda decide)
     const r0 = (await state()).db.items.collaudo12;
     await page.evaluate(() => openEdit('collaudo12')); await sleep(300);

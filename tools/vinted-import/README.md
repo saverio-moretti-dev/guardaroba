@@ -55,6 +55,11 @@ vecchio → nuovo, che `--undo <mappa>` usa per tornare indietro entro i 30 gior
 2. `node tools/vinted-import/cuori.mjs --dry`, poi senza `--dry` (dati veri). Scrive `favs` e una voce «Preferiti ♥»
    nello storico solo se il numero è cambiato; elenca i capi «Pubblicata» che non sono più sul profilo.
 
+## Date di pubblicazione
+1. Per ogni annuncio attivo leggere il campo «Caricato» della pagina pubblica (`data-testid="item-attributes-upload_date"`,
+   senza login, una pagina ogni 8-12 s) in `vinted-articoli/date.json` = `{"at": "<ISO>", "date": {"<idVinted>": "3 mesi fa"}}`.
+2. `node tools/vinted-import/date.mjs --dry`, poi senza `--dry`. È una stima per difetto: vedi il commento in testa allo script.
+
 ## Export dati Vinted (offerte, chat, storico) — formato ancora da vedere
 1. Vinted (loggati) → Impostazioni → Privacy → «Scarica i miei dati». Arriva una mail con un link a uno zip
    (può volerci tempo; il link scade).
@@ -74,5 +79,7 @@ vecchio → nuovo, che `--undo <mappa>` usa per tornare indietro entro i 30 gior
   chiamate dirette alle sue API.
 - Il numero di cuori sta anche nei dati della pagina annuncio (`favourite_count` vicino a `item_id`), ma la
   griglia del profilo li dà tutti in una pagina sola. Gli annunci venduti spariscono dalla griglia.
+- «Caricato» non è sempre la data di creazione: annunci con id vicini (nati insieme) mostrano «3 settimane» e
+  «4 mesi». L'id dell'annuncio invece cresce nel tempo ed è affidabile per l'ordine.
 - Sul piano gratuito di Vercel Blob ogni foto costava una scrittura (limite 2.000 al mese): è uno dei motivi per
   cui le foto ora stanno su Cloudinary.

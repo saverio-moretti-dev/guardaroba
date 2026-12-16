@@ -118,7 +118,9 @@ function viewItems(){
   list.sort((a,b) => rk(b) - rk(a));
   const sort = S.filter === 'online' ? LS.get('sortOnline', 'recenti') : 'recenti';
   const by = {giorni: (i) => -onSince(i), cuori: (i) => +i.favs || 0, prezzo: (i) => num(i.price)}[sort];
-  if (by) list.sort((a,b) => by(b) - by(a)); // a parità resta l'ordine di prima (sort stabile)
+  // «Più vecchi» a parità di data (Vinted dà solo «3 mesi fa»): prima l'id Vinted più basso, cioè l'annuncio più vecchio
+  const vid = (i) => +(String(i.vintedUrl || '').match(/items\/(\d+)/) || [])[1] || Infinity;
+  if (by) list.sort((a,b) => by(b) - by(a) || (sort === 'giorni' ? vid(a) - vid(b) || 0 : 0)); // a parità resta l'ordine di prima (sort stabile)
   const all = items();
   const sold = all.filter(i => i.status === 'venduto');
   const incasso = sold.reduce((s,i) => s + num(i.soldPrice || i.price), 0);
@@ -126,7 +128,7 @@ function viewItems(){
   return `<div class="wrap">${topBar('Articoli')}
     <input class="t" id="q" placeholder="Cerca brand, titolo, taglia…" value="${esc(S.q)}" style="margin-bottom:10px">
     <div class="chips scroll" style="margin-bottom:12px">${filters.map(([k,l]) => `<button class="chip ${S.filter===k?'on':''}" data-filter="${k}">${l} <span class="small" style="opacity:.7">${countFor(k)}</span></button>`).join('')}</div>
-    ${S.filter === 'online' ? `<div class="chips" style="margin:-4px 0 12px"><span class="small muted" style="align-self:center">Ordina:</span>${SORTS.map(([k,l]) => `<button class="chip ${sort===k?'on':''}" data-sort="${k}">${l}</button>`).join('')}</div>` : ''}
+    ${S.filter === 'online' ? `<div class="chips scroll" style="margin:-4px 0 12px"><span class="small muted" style="align-self:center;flex:none">Ordina:</span>${SORTS.map(([k,l]) => `<button class="chip ${sort===k?'on':''}" data-sort="${k}">${l}</button>`).join('')}</div>` : ''}
     ${list.length ? `<div class="list">${list.map(itemRow).join('')}</div>` : `<div class="empty">Nessun articolo qui.</div>`}
     ${sold.length && shown('price') ? `<div class="card small muted" style="margin-top:16px">Venduti: <b>${sold.length}</b> · Incasso <b>${fmt(incasso)} €</b>${costi ? ` · Guadagno <b>${fmt(incasso - costi)} €</b>` : ''}</div>` : ''}
   </div>`;
