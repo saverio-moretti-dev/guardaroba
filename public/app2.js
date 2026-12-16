@@ -307,6 +307,7 @@ function viewCopy(){
     ${missing.length ? `<div class="hint" style="margin-bottom:12px;color:var(--warn)">Mancano: ${missing.join(', ')}</div>` : ''}
     ${repost ? `<div class="card stack" style="margin-bottom:12px"><b>1 · Prima cancella il vecchio annuncio</b>
       <div class="small muted">Su Vinted lo stesso capo non può stare online due volte: cancella il vecchio, poi pubblica il nuovo con i campi qui sotto.</div>
+      ${+it.favs > 0 ? `<div class="small" style="color:var(--warn)">Ha ♥&nbsp;${esc(it.favs)}: il nuovo annuncio riparte da 0 cuori. Per tenerli prova prima <b>Ribassa</b> nella scheda.</div>` : ''}
       ${it.vintedUrl ? `<a class="btn block" href="${esc(it.vintedUrl)}" target="_blank" rel="noopener">${I.ext}Apri il vecchio annuncio</a>` : ''}</div>` : ''}
     ${fields.map(f => {
       const cls = `copyrow ${done.has(f.k) ? 'done' : ''} ${f.k === nextK ? 'next' : ''}`;

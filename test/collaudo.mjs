@@ -132,6 +132,8 @@ async function run(label, browserType, launch, ctxOpts, id) {
     await page.evaluate(() => go('items')); await sleep(200); await page.tap('[data-sort="cuori"]'); await sleep(200);
     const first = await page.evaluate(() => document.querySelector('.list [data-open]')?.dataset.open);
     check('Pubblicate: «Più cuori» mette prima il capo con più cuori', first === 'collaudo13', `primo ${first}`);
+    const warn = await page.evaluate(() => { go('copy', 'collaudo13'); const t = document.body.textContent; go('items'); return /riparte da 0 cuori/.test(t); });
+    check('Ripubblica: avvisa che i cuori si perdono', warn, String(warn));
     // «Più vecchi» a parità di data: prima l'id Vinted più basso (modifica solo in pagina, poi ripristinata)
     await page.tap('[data-sort="giorni"]'); await sleep(200);
     const tie = await page.evaluate(() => {
