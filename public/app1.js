@@ -406,11 +406,20 @@ async function freePhotos(id){
   queue({op:'setPhotos', id, photos:[]}); queue({op:'purge', urls});
   refresh();
 }
+// Storico del capo: {t, e, v}. Due cambi dello stesso valore a meno di 10 minuti diventano uno solo; tenute le ultime 60 voci.
+function logAdd(it, e, v){
+  const log = [...(it.log || [])], last = log[log.length - 1], now = Date.now();
+  const en = v == null ? {t:now, e} : {t:now, e, v:String(v)};
+  if ((e === 'price' || e === 'favs') && last && last.e === e && now - last.t < 6e5) log[log.length - 1] = en;
+  else if (!(last && last.e === e && last.v === en.v && (e === 'price' || e === 'favs'))) log.push(en);
+  return log.slice(-60);
+}
 function setStatus(id, status, extra={}){
   const data = {status, ...extra};
   if (status === 'bozza' && !S.db.items[id].draftAt) data.draftAt = Date.now();
   if (status === 'online' && !S.db.items[id].publishedAt) data.publishedAt = Date.now();
   if (status === 'venduto' && !S.db.items[id].soldAt) data.soldAt = Date.now();
+  if ((status === 'online' || status === 'venduto') && S.db.items[id].status !== status) data.log = logAdd(S.db.items[id], status);
   queue({op:'upsert', id, data});
   refresh();
 }
@@ -435,7 +444,7 @@ const repostNextAt = () => Math.max(0, ...items().map(i => Math.max(i.repostedAt
 const repostsThisWeek = (now = Date.now()) => items().filter(i => (i.repostedAt || 0) >= weekStart(now)).length;
 function markReposted(id, url){
   const it = S.db.items[id];
-  const data = {repostedAt:Date.now(), reposts:(+it.reposts || 0) + 1};
+  const data = {repostedAt:Date.now(), reposts:(+it.reposts || 0) + 1, log:logAdd(it, 'repost')};
   if (url) data.vintedUrl = url;
   queue({op:'upsert', id, data});
 }

@@ -271,7 +271,7 @@ const ITEM_FIELDS = [
   'title', 'description', 'category', 'brand', 'size', 'condition', 'colors', 'material',
   'measures', 'price', 'parcel', 'cost', 'location', 'owner', 'notes', 'status',
   'vintedUrl', 'soldPrice', 'soldAt', 'publishedAt', 'draftAt', 'queue',
-  'repostedAt', 'reposts', 'priceDropAt',
+  'repostedAt', 'reposts', 'priceDropAt', 'favs', 'log',
 ];
 const SETTINGS_KEYS = ['vintedProfile', 'redripNote', 'defaultParcel', 'descFooter', 'hashtags',
   'repostDays', 'repostHours', 'repostEvery', 'repostMax', 'repostGap', 'repostPauseUntil', 'calToken'];

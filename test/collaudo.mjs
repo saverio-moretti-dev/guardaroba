@@ -113,49 +113,45 @@ async function run(label, browserType, launch, ctxOpts, id) {
     const after = await until(async () => (await state()).db.items.collaudo05.description === note, 10000);
     check('modifica offline salvata al ritorno online', before !== note && !!after, `prima ${JSON.stringify(before || '')}, dopo ${after ? 'salvata' : 'non salvata'}`);
 
-    // ripubblicazione assistita: coda, flusso «Ripubblica», nuovo link, ribasso di 1 €
-    // salta l'attesa di 30 min tra un capo e l'altro solo nella copia locale (il server non cambia)
-    const skipWait = () => { for (const i of Object.values(S.db.items)) for (const k of ['repostedAt', 'priceDropAt']) if (i[k]) i[k] -= 31 * 60e3; go('publish'); };
-    await page.evaluate(() => history.replaceState(null, '', '/')); await page.evaluate(skipWait); await sleep(300);
-    const card = await page.evaluate(() => ({ next: (document.querySelector('#repost [data-act="repost"]') || {}).dataset?.id, q: repostQueue().map((i) => i.id), text: document.querySelector('#repost')?.textContent || '' }));
-    check('coda ripubblicazione: il più vecchio prima, il recente fuori', card.next === card.q[0] && !card.q.includes('collaudo12') && card.q.length >= 2, `prossimo ${card.next}, coda ${card.q.join(',')}`);
-    const rid = card.next;
-    await page.tap('#repost [data-act="repost"]'); await sleep(300);
-    const cv = await page.evaluate(() => ({ view: S.view, btn: !!document.querySelector('[data-act="reposted"]'), old: !!document.querySelector('a[href$="-vecchio"]'), bozza: !!document.querySelector('[data-act="mark-bozza"]') }));
-    check('Ripubblica apre la copia con «cancella il vecchio» e «Ripubblicato»', cv.view === 'copy' && cv.btn && cv.old && !cv.bozza, JSON.stringify(cv));
-    await page.tap('[data-act="reposted"]'); await sleep(200);
-    await page.fill('#rp_url', 'ftp://sbagliato'); await page.tap('.sheet [data-a="ok"]'); await sleep(200);
-    const stillOpen = await page.$('#rp_url');
-    const newUrl = `https://www.vinted.it/items/${rid}-nuovo`;
-    if (stillOpen) { await page.fill('#rp_url', newUrl); await page.tap('.sheet [data-a="ok"]'); }
-    const rs = await until(async () => { const it = (await state()).db.items[rid]; return it.repostedAt && it.vintedUrl === newUrl ? it : null; }, 10000);
-    check('Ripubblicato salva data, conteggio e nuovo link (link sbagliato rifiutato)', !!stillOpen && !!rs && rs.reposts === 1 && rs.status === 'online', rs ? `reposts ${rs.reposts}` : 'non salvato');
-    await page.evaluate(() => go('publish')); await sleep(300);
-    const rAfter = await page.evaluate((r) => ({ inQ: repostQueue().some((i) => i.id === r), week: repostsThisWeek(), btn: !!document.querySelector('#repost [data-act="repost"]'), text: document.querySelector('#repost')?.textContent || '' }), rid);
-    check('dopo: fuori dalla coda, contato, prossimo solo tra 30 min', !rAfter.inQ && rAfter.week >= 1 && /Prossimo alle/.test(rAfter.text) && !rAfter.btn, `settimana ${rAfter.week}, «${rAfter.text.slice(0, 120)}»`);
-    await page.evaluate(skipWait); await sleep(300);
-    const did = await page.evaluate(() => document.querySelector('#repost [data-act="pricedrop"]')?.dataset.id);
-    const p0 = (await state()).db.items[did].price;
-    await page.tap('#repost [data-act="pricedrop"]'); await sleep(200); await page.tap('.sheet [data-a="si"]');
-    const ds = await until(async () => { const it = (await state()).db.items[did]; return it.priceDropAt ? it : null; }, 10000);
-    const exp = { '12': '11', '15,50': '14,50', '15': '14' }[p0];
-    check('Ribassa di 1 €: prezzo giusto e capo fuori dalla coda', !!ds && ds.price === exp && !(await page.evaluate((d) => repostQueue().some((i) => i.id === d), did)), ds ? `${p0} → ${ds.price}` : 'non salvato');
-
-    // «Ripubblica su Vinted» dalla scheda di un capo online, anche se non è in coda (collaudo12 è recente)
-    const badge = await page.evaluate(() => ({ b: document.querySelector('[data-go="publish"] .badge')?.textContent || '', exp: String(items().filter((i) => i.status === 'bozza').length + repostQueue().length) }));
-    check('scheda Pubblica: il numero conta bozze + da ripubblicare', badge.b === badge.exp, `${badge.b} / atteso ${badge.exp}`);
+    // capi in vendita: elenco con giorni e cuori, ordinamento, scheda con Ripubblica, Ribassa e storico (niente coda)
+    await page.evaluate(() => { history.replaceState(null, '', '/'); go('publish'); }); await sleep(300);
+    check('Pubblica: niente riquadro «Da ripubblicare»', !(await page.$('#repost')) && !(await page.evaluate(() => document.body.textContent.includes('Da ripubblicare'))), '');
+    await page.evaluate(() => go('items')); await sleep(200);
+    await page.tap('[data-filter="online"]'); await sleep(200);
+    await page.tap('[data-sort="giorni"]'); await sleep(200);
+    const ls = await page.evaluate(() => ({ ids: [...document.querySelectorAll('.list [data-open]')].map((b) => b.dataset.open), oldest: items().filter((i) => i.status === 'online').sort((a, b) => onSince(a) - onSince(b))[0].id, txt: document.querySelector('[data-open="collaudo11"]')?.textContent || '', price: shown('price') }));
+    check('Pubblicate: «Più vecchi» mette prima il più vecchio, riga con prezzo e giorni', ls.ids[0] === ls.oldest && /online da 90 giorni/.test(ls.txt) && /12 €/.test(ls.txt), `primo ${ls.ids[0]} (atteso ${ls.oldest}), «${ls.txt.replace(/\s+/g, ' ').trim()}»`);
+    // cuori scritti a mano → salvati, nello storico, ordinamento «Più cuori»
+    await page.evaluate(() => openEdit('collaudo13')); await sleep(300);
+    await page.fill('#f_favs', '7'); await page.locator('#f_favs').blur(); await sleep(300);
+    const fv = await until(async () => { const it = (await state()).db.items.collaudo13; return it.favs === '7' && (it.log || []).some((l) => l.e === 'favs' && l.v === '7') ? it : null; }, 10000);
+    const hist13 = await page.evaluate(() => document.querySelector('.hist')?.textContent || '');
+    check('scheda: cuori salvati e nello storico', !!fv && /Preferiti ♥ 7/.test(hist13) && /Pubblicato/.test(hist13), hist13.replace(/\s+/g, ' ').slice(0, 120));
+    await page.evaluate(() => go('items')); await sleep(200); await page.tap('[data-sort="cuori"]'); await sleep(200);
+    const first = await page.evaluate(() => document.querySelector('.list [data-open]')?.dataset.open);
+    check('Pubblicate: «Più cuori» mette prima il capo con più cuori', first === 'collaudo13', `primo ${first}`);
+    // Ripubblica dalla scheda (collaudo12 è recente: nessuna coda decide)
     const r0 = (await state()).db.items.collaudo12;
-    await page.evaluate(() => { go('items'); openEdit('collaudo12'); }); await sleep(300);
+    await page.evaluate(() => openEdit('collaudo12')); await sleep(300);
     const eb = await page.evaluate(() => ({ rp: !!document.querySelector('[data-act="repost"][data-id="collaudo12"]'), copy: !!document.querySelector('[data-act="copymode"]') }));
     await page.tap('[data-act="repost"][data-id="collaudo12"]'); await sleep(300);
-    const ev = await page.evaluate(() => ({ view: S.view, h: document.querySelector('.sub h2')?.textContent, btn: !!document.querySelector('[data-act="reposted"]') }));
+    const ev = await page.evaluate(() => ({ view: S.view, h: document.querySelector('.sub h2')?.textContent, old: !!document.querySelector('a[href$="-vecchio"]'), btn: !!document.querySelector('[data-act="reposted"]') }));
     await page.tap('[data-act="reposted"]'); await sleep(200);
+    await page.fill('#rp_url', 'ftp://sbagliato'); await page.tap('.sheet [data-a="ok"]'); await sleep(200);
+    const stillOpen = !!(await page.$('#rp_url'));
     const u12 = 'https://www.vinted.it/items/collaudo12-' + label.replace(/\W+/g, ''); // diverso per browser: il server è lo stesso
     await page.fill('#rp_url', u12); await page.tap('.sheet [data-a="ok"]');
     const r12 = await until(async () => { const it = (await state()).db.items.collaudo12; return it.vintedUrl === u12 ? it : null; }, 10000);
-    check('scheda capo online: «Ripubblica su Vinted» → copia → Ripubblicato salva', eb.rp && !eb.copy && ev.view === 'copy' && ev.h === 'Ripubblica su Vinted' && ev.btn && !!r12 && r12.reposts === (+r0.reposts || 0) + 1 && r12.repostedAt > (r0.repostedAt || 0), JSON.stringify({ ...eb, ...ev, reposts: r12?.reposts }));
+    check('scheda: «Ripubblica su Vinted» → copia → Ripubblicato salva link, conteggio, storico', eb.rp && !eb.copy && ev.view === 'copy' && ev.h === 'Ripubblica su Vinted' && ev.btn && stillOpen && !!r12 && r12.reposts === (+r0.reposts || 0) + 1 && r12.repostedAt > (r0.repostedAt || 0) && r12.log.some((l) => l.e === 'repost'), JSON.stringify({ ...eb, ...ev, stillOpen, reposts: r12?.reposts }));
+    // Ribassa di 1 € dalla scheda
+    await page.evaluate(() => openEdit('collaudo14')); await sleep(300);
+    const p0 = (await state()).db.items.collaudo14.price, exp = await page.evaluate((p) => minusOne(p), p0);
+    await page.tap('[data-act="pricedrop"][data-id="collaudo14"]'); await sleep(200); await page.tap('.sheet [data-a="si"]');
+    const ds = await until(async () => { const it = (await state()).db.items.collaudo14; return it.price === exp ? it : null; }, 10000);
+    check('scheda: Ribassa di 1 € salva prezzo e storico', !!ds && ds.priceDropAt && ds.log.some((l) => l.e === 'drop' && l.v === exp), ds ? `${p0} → ${ds.price}` : 'non salvato');
+    await page.evaluate(() => go('items')); await sleep(200);
 
-    // avvisi: calendario in abbonamento con token, «Basta per oggi»
+    // avvisi: calendario in abbonamento con token
     const tok0 = (await state()).db.settings.calToken;
     await page.evaluate(() => settingsSheet()); await sleep(300);
     await page.tap('[data-a="calnew"]'); await sleep(200);
@@ -165,15 +161,7 @@ async function run(label, browserType, launch, ctxOpts, id) {
     const cal = tok ? await (await fetch(`${BASE}/api/calendario?k=${tok}`)).text() : '';
     const oldCode = tok0 ? (await fetch(`${BASE}/api/calendario?k=${tok0}`)).status : 404;
     check('avvisi: token nuovo, link webcal, calendario con avvisi, vecchio link revocato', !!tok && link === `webcal://localhost:${PORT}/calendario.ics?k=${tok}` && /BEGIN:VCALENDAR[\s\S]*TRIGGER:PT0S/.test(cal) && oldCode === 404 && (await fetch(`${BASE}/api/calendario?k=sbagliato`)).status === 404, `${(cal.match(/BEGIN:VEVENT/g) || []).length} avvisi, vecchio ${oldCode}`);
-    await page.evaluate(() => { document.querySelectorAll('.sheet-bg').forEach((b) => b.remove()); go('publish'); }); await page.evaluate(skipWait); await sleep(300);
-    await page.tap('#repost [data-act="repostpause"][data-v="1"]');
-    const paused = await until(async () => { const v = +(await state()).db.settings.repostPauseUntil; return v > Date.now() ? v : null; }, 10000);
-    const pausedCal = await (await fetch(`${BASE}/api/calendario?k=${tok}`)).text();
-    const pauseUi = await page.evaluate(() => !!document.querySelector('#repost [data-act="repostpause"][data-v="0"]'));
-    await page.tap('#repost [data-act="repostpause"][data-v="0"]');
-    const resumed = await until(async () => !(await state()).db.settings.repostPauseUntil, 10000);
-    check('Basta per oggi: pausa salvata, niente avvisi oggi, Riprendi la toglie', !!paused && pauseUi && !!resumed && [...pausedCal.matchAll(/DTSTART:(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/g)].every(([, y, mo, d, h, mi]) => Date.UTC(y, mo - 1, d, h, mi) >= paused), `pausa ${!!paused}, ripresa ${!!resumed}`);
-
+    await page.evaluate(() => { document.querySelectorAll('.sheet-bg').forEach((b) => b.remove()); go('publish'); }); await sleep(300);
     check('nessun errore JavaScript', !errors.length, errors.join(' | '));
   } catch (e) {
     check('esecuzione', false, e.message.split('\n')[0]);

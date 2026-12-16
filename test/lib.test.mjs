@@ -226,3 +226,10 @@ test('calendario: token obbligatorio', async () => {
   assert.equal((await call(tok)).code, 404);
 });
 const MIN = 60e3;
+
+test('upsert keeps hearts and history log', () => {
+  const db = { rev: 0, items: {}, settings: {}, trash: { items: {}, photos: [] }, purgeQueue: [] };
+  L.applyOps(db, [{ op: 'upsert', id: 'abc123', data: { status: 'online', favs: '7', log: [{ t: 1, e: 'favs', v: '7' }] } }], 'x');
+  assert.equal(db.items.abc123.favs, '7');
+  assert.deepEqual(db.items.abc123.log, [{ t: 1, e: 'favs', v: '7' }]);
+});

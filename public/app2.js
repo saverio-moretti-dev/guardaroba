@@ -21,9 +21,9 @@ function refresh(){
 
 function viewTabs(){
   const nComp = items().filter(i => i.status === 'compilare').length;
-  const nPub = items().filter(i => i.status === 'bozza').length + repostQueue().length; // bozze + capi da ripubblicare
+  const nBozze = items().filter(i => i.status === 'bozza').length;
   const t = (v, ic, label, badge) => `<button data-go="${v}" class="${S.view===v?'on':''}">${ic}${label}${badge?`<span class="badge">${badge}</span>`:''}</button>`;
-  return `<nav class="tabs"><div class="in">${t('foto', I.cam, 'Foto', S.folder && S.folder.photos.length ? S.folder.photos.length : '')}${t('items', I.list, 'Articoli', nComp)}${t('publish', I.send, 'Pubblica', nPub)}</div></nav>`;
+  return `<nav class="tabs"><div class="in">${t('foto', I.cam, 'Foto', S.folder && S.folder.photos.length ? S.folder.photos.length : '')}${t('items', I.list, 'Articoli', nComp)}${t('publish', I.send, 'Pubblica', nBozze)}</div></nav>`;
 }
 function topBar(title){
   return `<header class="top"><h1>${esc(title)}</h1><span id="savebar" class="savebar"></span>${S.authed ? '' : '<button class="pill-btn" data-act="settings">Attiva</button>'}<button class="iconbtn" data-act="help" aria-label="Aiuto">?</button><button class="iconbtn" data-act="settings" aria-label="Impostazioni">${I.gear}</button></header>`;
@@ -90,11 +90,19 @@ function itemRow(it){
     ${cover ? miniImg(cover.url, 256) : `<span class="ph"></span>`}
     <span class="grow"><div class="ti">${esc(it.title || [it.brand, it.category].filter(Boolean).join(' ') || 'Senza titolo')}</div>
     <div class="small muted" style="margin:2px 0 5px">${esc([it.size && 'Tg ' + it.size, it.owner].filter(Boolean).join(' · '))}${it.photos ? ` · ${it.photos.length} foto` : ''}</div>
-    ${stepsMini(it)}</span>
-    <span class="price">${it.status === 'venduto' && it.soldPrice ? esc(it.soldPrice) + ' €' : it.price ? esc(it.price) + ' €' : ''}</span>
+    ${it.status === 'online' ? onlineInfo(S.db.items[it.id]) : stepsMini(it)}</span>
+    <span class="price">${it.status === 'venduto' && it.soldPrice ? esc(it.soldPrice) + ' €' : it.price ? esc(it.price) + ' €' : it.status === 'online' && S.db.items[it.id].price ? esc(S.db.items[it.id].price) + ' €' : ''}</span>
   </button>`;
 }
 
+// Capo in vendita: cuori e da quanti giorni è su Vinted (dall'ultima pubblicazione o ripubblicazione)
+const onSince = (it) => Math.max(it.repostedAt || 0, it.publishedAt || 0);
+const daysOn = (it) => onSince(it) ? Math.floor((Date.now() - onSince(it)) / 864e5) : null;
+function onlineInfo(it){
+  const d = daysOn(it);
+  return `<span class="small muted onl">${d == null ? 'online' : d === 0 ? 'online da oggi' : `online da ${d} ${d === 1 ? 'giorno' : 'giorni'}`}${it.favs !== undefined && it.favs !== '' ? ` · ♥ ${esc(it.favs)}` : ''}${+it.reposts ? ` · ripubblicato ${it.reposts}×` : ''}</span>`;
+}
+const SORTS = [['recenti','Recenti'],['giorni','Più vecchi'],['cuori','Più cuori'],['prezzo','Prezzo']];
 function viewItems(){
   const filters = [['attivi','Attivi'],['crea','Da creare'],['bozza','Bozze'],['online','Pubblicate'],['venduto','Vendute'],['tutti','Tutti']];
   const q = S.q.trim().toLowerCase();
@@ -107,6 +115,9 @@ function viewItems(){
   if (!S.bgRender || !S.rank) S.rank = new Map(items().map(i => [i.id, i.updatedAt||i.createdAt]));
   const rk = (i) => S.rank.get(i.id) || 0;
   list.sort((a,b) => rk(b) - rk(a));
+  const sort = S.filter === 'online' ? LS.get('sortOnline', 'recenti') : 'recenti';
+  const by = {giorni: (i) => -onSince(i), cuori: (i) => +i.favs || 0, prezzo: (i) => num(i.price)}[sort];
+  if (by) list.sort((a,b) => by(b) - by(a)); // a parità resta l'ordine di prima (sort stabile)
   const all = items();
   const sold = all.filter(i => i.status === 'venduto');
   const incasso = sold.reduce((s,i) => s + num(i.soldPrice || i.price), 0);
@@ -114,6 +125,7 @@ function viewItems(){
   return `<div class="wrap">${topBar('Articoli')}
     <input class="t" id="q" placeholder="Cerca brand, titolo, taglia…" value="${esc(S.q)}" style="margin-bottom:10px">
     <div class="chips scroll" style="margin-bottom:12px">${filters.map(([k,l]) => `<button class="chip ${S.filter===k?'on':''}" data-filter="${k}">${l} <span class="small" style="opacity:.7">${countFor(k)}</span></button>`).join('')}</div>
+    ${S.filter === 'online' ? `<div class="chips" style="margin:-4px 0 12px"><span class="small muted" style="align-self:center">Ordina:</span>${SORTS.map(([k,l]) => `<button class="chip ${sort===k?'on':''}" data-sort="${k}">${l}</button>`).join('')}</div>` : ''}
     ${list.length ? `<div class="list">${list.map(itemRow).join('')}</div>` : `<div class="empty">Nessun articolo qui.</div>`}
     ${sold.length && shown('price') ? `<div class="card small muted" style="margin-top:16px">Venduti: <b>${sold.length}</b> · Incasso <b>${fmt(incasso)} €</b>${costi ? ` · Guadagno <b>${fmt(incasso - costi)} €</b>` : ''}</div>` : ''}
   </div>`;
@@ -136,7 +148,6 @@ function viewPublish(){
   const profile = (S.db.settings || {}).vintedProfile;
   const next = bozze[0];
   return `<div class="wrap">${topBar('Pubblica')}
-    ${next ? '' : repostCard()}
     <div class="card stack ${next ? 'today' : ''}">
       <div class="row"><b class="grow">Oggi</b>${pubOggi.length ? `<span class="small muted">${pubOggi.length} pubblicat${pubOggi.length === 1 ? 'a' : 'e'} ✓</span>` : ''}</div>
       ${next ? `<div class="list">${itemRow(next)}</div>
@@ -144,7 +155,6 @@ function viewPublish(){
         <button class="btn primary" data-act="published" data-id="${next.id}">Pubblicato ✓</button></div>`
       : `<div class="muted small">Nessuna bozza in coda.</div>`}
     </div>
-    ${next ? repostCard() : ''}
     <h3 style="margin:22px 0 10px;font-size:16px">Bozze (${bozze.length})</h3>
     ${bozze.length ? `<div class="list">${bozze.map(itemRow).join('')}</div>` : '<div class="muted small">—</div>'}
     <h3 style="margin:22px 0 10px;font-size:16px">Pronti da copiare (${pronti.length})</h3>
@@ -157,24 +167,6 @@ function viewPublish(){
   </div>`;
 }
 
-function repostCard(){
-  const c = repostCfg(), max = +c.repostMax || 0, done = repostsThisWeek(), q = repostQueue(), next = q[0];
-  const full = max && done >= max, wait = repostNextAt() - Date.now();
-  const drop = next && minusOne(next.price);
-  return `<div class="card stack" id="repost" style="margin-top:14px">
-    <div class="row"><b class="grow">Da ripubblicare</b><span class="small muted">${done}${max ? '/' + max : ''} questo weekend · ${q.length} in coda</span></div>
-    ${full ? `<div class="muted small">Limite del weekend raggiunto. Si cambia in ⚙︎ → Vinted.</div>`
-    : next && wait > 0 ? `<div class="muted small">Prossimo alle ${new Date(Date.now() + wait).toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'})}: un capo alla volta.</div>`
-    : next ? `<div class="list">${itemRow(next)}</div>
-      <div class="small muted">Ha dei cuori? Conviene ribassare di 1 €: Vinted avvisa chi l'ha messo tra i preferiti e i cuori restano.</div>
-      <div class="two"><button class="btn" data-act="pricedrop" data-id="${next.id}" ${drop ? '' : 'disabled'}>Ribassa a ${drop ? esc(drop) + ' €' : '—'}</button>
-      <button class="btn primary" data-act="repost" data-id="${next.id}">Ripubblica</button></div>`
-    : `<div class="muted small">Nessun capo fermo da più di ${esc(c.repostGap)} giorni.</div>`}
-    ${(st => !st.calToken || !next || full ? '' : repostPaused()
-      ? `<div class="row"><span class="grow small muted">Avvisi in pausa fino a domani.</span><button class="btn" data-act="repostpause" data-v="0" style="min-height:40px">Riprendi</button></div>`
-      : `<button class="btn block" data-act="repostpause" data-v="1">Basta per oggi (niente avvisi)</button>`)(S.db.settings || {})}
-  </div>`;
-}
 function repostDoneSheet(id){
   const s = sheet(`<h3>Ripubblicato ✓</h3>
     <div class="small muted" style="margin-bottom:8px">Incolla il link del nuovo annuncio (Vinted → annuncio → Condividi → Copia link). Puoi farlo anche dopo nella scheda.</div>
@@ -210,7 +202,12 @@ function viewEdit(){
       : `<div class="two"><button class="btn soft" data-act="cam-item">${I.cam}Scatta</button><button class="btn soft" data-act="gal-item">${I.gal}Galleria</button></div>
       ${it.photos.length ? `<div class="two"><button class="btn" data-act="dl">${I.dl}Scarica tutto</button><button class="btn" data-act="selstart">Seleziona…</button></div>` : ''}`}
     </div>
-    ${it.status === 'online' ? `<button class="btn primary block big" data-act="repost" data-id="${it.id}" style="margin:14px 0">${I.copy}Ripubblica su Vinted</button>`
+    ${it.status === 'online' ? `<div class="card stack" style="margin:14px 0">
+      <div class="row"><b class="grow">In vendita</b>${onlineInfo(it)}</div>
+      <div class="two"><div class="field" style="margin:0"><label class="f" for="f_favs">Preferiti ♥ (da Vinted)</label><input class="t" id="f_favs" data-f="favs" type="text" inputmode="numeric" placeholder="0" value="${esc(it.favs)}"></div>
+      <button class="btn" style="align-self:end" data-act="pricedrop" data-id="${it.id}" ${minusOne(it.price) ? '' : 'disabled'}>Ribassa a ${minusOne(it.price) ? esc(minusOne(it.price)) + ' €' : '—'}</button></div>
+      <button class="btn primary block big" data-act="repost" data-id="${it.id}">${I.copy}Ripubblica su Vinted</button>
+      ${historyBox(it)}</div>`
     : `<button class="btn primary block big" data-act="copymode" style="margin:14px 0">${I.copy}Copia su Vinted</button>`}
     <div class="card">
       ${tf('title', 'Titolo', 'es. Maglione Zara in lana beige', 'text', 'maxlength="100"')}
@@ -244,6 +241,23 @@ function viewEdit(){
   </div>`;
 }
 // Aggiorna i campi della scheda con le modifiche arrivate dall'altro telefono, senza toccare quello che stai scrivendo
+// Storico del capo: quello che l'app registra (pubblicazione, ripubblicazioni, prezzo, cuori). Offerte e visite stanno solo su Vinted.
+const LOG_LABEL = {online:'Pubblicato', repost:'Ripubblicato', price:'Prezzo', drop:'Ribassato a', favs:'Preferiti ♥', venduto:'Venduto'};
+function historyRows(it){
+  const rows = (it.log || []).map(l => ({...l}));
+  // capi di prima dello storico: si ricostruisce il minimo dalle date già salvate
+  if (it.publishedAt && !rows.some(r => r.e === 'online')) rows.push({t:it.publishedAt, e:'online'});
+  if (it.repostedAt && !rows.some(r => r.e === 'repost')) rows.push({t:it.repostedAt, e:'repost'});
+  if (it.priceDropAt && !rows.some(r => r.e === 'drop')) rows.push({t:it.priceDropAt, e:'drop', v:it.price});
+  return rows.sort((a,b) => b.t - a.t);
+}
+function historyBox(it){
+  const rows = historyRows(it);
+  const d = (t) => new Date(t).toLocaleDateString('it-IT', {day:'numeric', month:'short', year: new Date(t).getFullYear() === new Date().getFullYear() ? undefined : 'numeric'});
+  return `<div class="hist"><label class="f" style="margin:0">Storico</label>
+    ${rows.length ? rows.slice(0, 30).map(r => `<div class="row small"><span class="muted" style="min-width:64px">${d(r.t)}</span><span class="grow">${LOG_LABEL[r.e] || esc(r.e)}${r.v != null && r.v !== '' ? ' ' + esc(r.v) + (r.e === 'price' || r.e === 'drop' ? ' €' : '') : ''}</span></div>`).join('') : '<div class="small muted">Ancora niente.</div>'}
+    <div class="small muted">Offerte e visualizzazioni le vedi solo su Vinted (annuncio → statistiche).</div></div>`;
+}
 function syncEdit(){
   const it = S.db.items[S.editId]; if (!it) return;
   const pendingKeys = new Set(S.ops.filter(o => o.op === 'upsert' && o.id === it.id).flatMap(o => Object.keys(o.data)));
@@ -312,7 +326,7 @@ function helpSheet(){
     ${Q('2 · Scheda', 'Scrivi titolo e descrizione: salva da sola. Altri campi (brand, taglia, prezzo…) si accendono in ⚙︎ → Campi della scheda.')}
     ${Q('3 · Copia su Vinted', 'Apri Vinted → Vendi. Nell\'app tocca un campo: è copiato. Incollalo su Vinted e passa al successivo. <b>Scarica tutto</b> salva le foto nella galleria (su iPhone tocca «Salva immagini» nel menu), così le trovi nel selettore di Vinted. Con <b>Seleziona…</b> scegli quali foto salvare o condividere. Alla fine salva come bozza su Vinted e tocca <b>Salvata bozza</b>.')}
     ${Q('4 · Pubblica', 'In <b>Pubblica</b> trovi la bozza di oggi: su Vinted apri Profilo → Bozze → Carica, poi tocca <b>Pubblicato</b>.')}
-    ${Q('5 · Ripubblicare i capi vecchi', 'In <b>Pubblica</b> → <b>Da ripubblicare</b> c\'è il capo online fermo da più tempo; ogni capo online si ripubblica anche dalla sua scheda con <b>Ripubblica su Vinted</b>. Tocca <b>Ripubblica</b>: su Vinted <b>cancella prima il vecchio annuncio</b> (lo stesso capo non può stare online due volte), poi pubblicalo di nuovo copiando i campi e le foto come al punto 3, e tocca <b>Ripubblicato ✓</b> incollando il nuovo link. Il capo dopo esce 30 minuti più tardi. Se il capo ha dei cuori conviene <b>Ribassa di 1 €</b>: i cuori restano e Vinted avvisa chi li ha messi. L\'app non tocca mai Vinted da sola. Giorni, orari e limiti in ⚙︎. Per gli avvisi: ⚙︎ → <b>Attiva gli avvisi</b> → <b>Aggiungi al calendario</b>; il telefono ti avvisa quando tocca a un capo e ripete l\'avviso finché non confermi (<b>Basta per oggi</b> li ferma fino a domani).')}
+    ${Q('5 · Ripubblicare i capi vecchi', 'In <b>Articoli</b> → <b>Pubblicate</b> ogni capo mostra prezzo, cuori e da quanti giorni è online; ordinali per <b>Più vecchi</b> o <b>Più cuori</b> e decidi tu. Nella scheda del capo: <b>Ripubblica su Vinted</b> ti dà campi e foto da copiare; su Vinted <b>cancella prima il vecchio annuncio</b> (lo stesso capo non può stare online due volte), pubblicalo di nuovo e tocca <b>Ripubblicato ✓</b> incollando il nuovo link. Se ha dei cuori conviene <b>Ribassa di 1 €</b>: i cuori restano e Vinted avvisa chi li ha messi. I cuori li scrivi tu nella scheda (li leggi su Vinted): l\'app li tiene nello <b>Storico</b> con ripubblicazioni e prezzi. L\'app non tocca mai Vinted da sola.')}
     ${Q('Spunte di stato', 'Da creare → Bozza → Pubblicata → Venduta. Toccale nella scheda per cambiare stato.')}
     ${Q('Redrip', 'Si usa dal computer in Chrome sul tuo guardaroba Vinted. Imposta il link del profilo in ⚙︎.')}
     ${Q('Installare l\'app', 'Android: Chrome → ⋮ → Installa app. iPhone: Safari → Condividi → Aggiungi a Home.')}
@@ -462,6 +476,7 @@ function bind(){
     if (d.open) return openEdit(d.open);
     if (d.sel){ S.sel.has(d.sel) ? S.sel.delete(d.sel) : S.sel.add(d.sel); return refreshKeep(); }
     if (d.filter){ S.filter = d.filter; LS.set('filter', d.filter); return render(); }
+    if (d.sort){ LS.set('sortOnline', d.sort); return render(); }
     if (d.ph){
       const i = +d.i;
       if (d.m === 'folder'){ if (d.ph==='l') folderMove(i,-1); if (d.ph==='r') folderMove(i,1); if (d.ph==='first') folderFirst(i); if (d.ph==='x') folderDel(i); }
@@ -527,7 +542,7 @@ function bind(){
       case 'pricedrop': {
         const it = S.db.items[d.id], np = minusOne(it.price); if (!np) break;
         if (!(await ask(`Prezzo ${it.price} € → ${np} €. Poi cambialo anche su Vinted (annuncio → Modifica).`, 'Ribassa'))) break;
-        queue({op:'upsert', id:it.id, data:{price:np, priceDropAt:Date.now()}}); toast(`Ribassato a ${np} € — ora cambialo su Vinted`); refresh(); break;
+        queue({op:'upsert', id:it.id, data:{price:np, priceDropAt:Date.now(), log:logAdd(it, 'drop', np)}}); toast(`Ribassato a ${np} € — ora cambialo su Vinted`); refresh(); break;
       }
       case 'resetcopy': delete S.copied[S.editId]; render(); break;
       case 'published': setStatus(d.id, 'online'); toast('Pubblicato ✓ — a domani!'); break;
@@ -544,6 +559,11 @@ function bind(){
       case 'delitem': deleteItem(S.editId); break;
       case 'freephotos': freePhotos(S.editId); break;
     }
+  };
+  app.onchange = (e) => {
+    const k = e.target.dataset.f; if (k !== 'price' && k !== 'favs' || !S.editId) return;
+    const v = e.target.value.trim(); if (v === '') return;
+    queue({op:'upsert', id:S.editId, data:{log:logAdd(S.db.items[S.editId], k, v)}});
   };
   app.oninput = (e) => {
     const el = e.target;
