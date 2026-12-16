@@ -48,6 +48,20 @@ dimensione e ordine delle foto coincidono; senza `--go` è solo una prova. Prima
 vecchio → nuovo, che `--undo <mappa>` usa per tornare indietro entro i 30 giorni del cestino.
 `verifica-cloudinary.py` controlla poi ordine, numero e contenuto di ogni foto spostata.
 
+## Cuori (preferiti ♥)
+1. Dal proprio Chrome, anche senza login, aprire `vinted.it/member/<id profilo>`, scorrere fino in fondo e leggere
+   da ogni card `data-testid="product-item-id-<id>--favourite"` il numero in `favourite-count-text` (assente = 0).
+   Salvarlo in `vinted-articoli/cuori.json` come `{"at": "<ISO>", "cuori": {"<idVinted>": "N"}}`. Solo lettura.
+2. `node tools/vinted-import/cuori.mjs --dry`, poi senza `--dry` (dati veri). Scrive `favs` e una voce «Preferiti ♥»
+   nello storico solo se il numero è cambiato; elenca i capi «Pubblicata» che non sono più sul profilo.
+
+## Export dati Vinted (offerte, chat, storico) — formato ancora da vedere
+1. Vinted (loggati) → Impostazioni → Privacy → «Scarica i miei dati». Arriva una mail con un link a uno zip
+   (può volerci tempo; il link scade).
+2. Salvare lo zip in `vinted-articoli/export/` (fuori da git) e scompattarlo lì.
+3. Solo allora si scrive l'import: prima si guardano i file veri (nomi, campi, date, come compaiono offerte e
+   id degli annunci), poi uno script come `cuori.mjs` con `--dry`. Il formato non va indovinato prima.
+
 ## Cose imparate
 - Nella pagina di un annuncio sono visibili solo le prime 5 foto: l'elenco completo sta nei dati dell'annuncio.
 - I dati si scaricano come file json invece di copiarli dalla console: i testi lunghi e gli URL firmati si
@@ -58,5 +72,7 @@ vecchio → nuovo, che `--undo <mappa>` usa per tornare indietro entro i 30 gior
 - Le foto arrivano in webp alla risoluzione caricata in origine e diventano JPG con `sips` (macOS).
 - Vinted non ammette la raccolta automatica: solo il proprio profilo, dal proprio browser, a ritmo umano, mai
   chiamate dirette alle sue API.
+- Il numero di cuori sta anche nei dati della pagina annuncio (`favourite_count` vicino a `item_id`), ma la
+  griglia del profilo li dà tutti in una pagina sola. Gli annunci venduti spariscono dalla griglia.
 - Sul piano gratuito di Vercel Blob ogni foto costava una scrittura (limite 2.000 al mese): è uno dei motivi per
   cui le foto ora stanno su Cloudinary.
