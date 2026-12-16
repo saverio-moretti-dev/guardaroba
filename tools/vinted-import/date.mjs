@@ -8,8 +8,11 @@
 // Uso (dalla cartella della repo):
 //   node tools/vinted-import/date.mjs --dry   cosa cambierebbe
 //   node tools/vinted-import/date.mjs         scrive (dati veri: lo lancia il SUPERAGENTE)
-// Tocca solo capi «online» mai ripubblicati, e solo se Vinted dice che sono online da più di 2 giorni prima della data dell'app.
-import { readFile } from 'node:fs/promises';
+// Tocca solo capi «online» mai ripubblicati con publishedAt in uno dei giorni d'import (--giorni-import, gg/mm separati da
+// virgola, predefinito 03/11,04/11: le date registrate dall'app dopo sono vere) e solo se Vinted li dà più vecchi di 2 giorni.
+// Se la stima sugli id supera il doppio di quello che dice Vinted, si tiene Vinted e lo storico dice «incerta» (SUP 16/12).
+// Prima di scrivere salva il DB in vinted-articoli/backup-<ora>.json.
+import { readFile, writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHmac } from 'node:crypto';
@@ -19,7 +22,8 @@ try { process.loadEnvFile(join(REPO, '.env.local')); } catch {}
 const APP = process.env.APP_URL;
 if (!APP) throw new Error('manca APP_URL in .env.local');
 const COOKIE = `sess=${createHmac('sha256', process.env.APP_CODE || '').update('session-v1').digest('hex')}`;
-const dry = process.argv.includes('--dry');
+const args = process.argv.slice(2), dry = args.includes('--dry');
+const giorniImport = (args[args.indexOf('--giorni-import') + 1] && args.includes('--giorni-import') ? args[args.indexOf('--giorni-import') + 1] : '03/11,04/11').split(',');
 const DAY = 864e5, UNIT = { minut: 0, or: 0, giorn: 1, settiman: 7, mes: 30, ann: 365 };
 
 // «3 mesi fa» → giorni (per difetto); null se non si capisce
@@ -48,16 +52,23 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const it of Object.values(db.items)) {
     if (it.status !== 'online') continue;
     const v = (String(it.vintedUrl || '').match(/items\/(\d+)/) || [])[1];
-    const d = v ? age[v] : null;
+    const own = v ? ago(date[v]) : null, d = v ? age[v] : null;
     if (d == null || !(v in age)) { console.log(`SENZA DATA VINTED (${v ? date[v] ?? 'non letta' : 'senza link'}): ${it.title || it.id}`); continue; }
     if (+it.reposts) { console.log(`RIPUBBLICATO DALL'APP, non toccato: ${it.title || it.id}`); continue; }
-    const t = t0 - d * DAY;
+    const dd = (x) => new Date(x).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
+    if (!it.publishedAt || !giorniImport.includes(dd(it.publishedAt))) { console.log(`DATA REGISTRATA DALL'APP (${dd(it.publishedAt)}), non toccata: ${it.title || it.id}`); continue; }
+    const unsure = d > 2 * own, days = unsure ? own : d;
+    const t = t0 - days * DAY;
     if (it.publishedAt && it.publishedAt - t <= 2 * DAY) { same++; continue; }
     const show = (x) => x ? new Date(x).toLocaleDateString('it-IT') : '—';
-    console.log(`${dry ? '[prova] ' : ''}${show(it.publishedAt)} → ${show(t)} (Vinted «${date[v]}», stima ${d} gg): ${it.title || it.id}`);
+    console.log(`${dry ? '[prova] ' : ''}${show(it.publishedAt)} → ${show(t)} (Vinted «${date[v]}», stima ${days} gg${unsure ? `, INCERTA: dagli id almeno ${d}` : ''}): ${it.title || it.id}`);
     const log = (it.log || []).filter((l) => l.e !== 'online');
-    ops.push({ op: 'upsert', id: it.id, data: { publishedAt: t, log: [...log, { t, e: 'online', v: `(stima da Vinted: almeno ${d} giorni)` }].sort((a, b) => a.t - b.t).slice(-60) } });
+    ops.push({ op: 'upsert', id: it.id, data: { publishedAt: t, log: [...log, { t, e: 'online', v: unsure ? `(data incerta: Vinted dice «${date[v]}», annunci vicini più vecchi)` : `(stima da Vinted: almeno ${days} giorni)` }].sort((a, b) => a.t - b.t).slice(-60) } });
   }
-  if (!dry && ops.length) await api('/api/db', { by: 'date-vinted', ops });
+  if (!dry && ops.length) {
+    const bk = join(REPO, 'vinted-articoli', `backup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+    await writeFile(bk, JSON.stringify(db)); console.log(`copia di sicurezza: ${bk}`);
+    await api('/api/db', { by: 'date-vinted', ops });
+  }
   console.log(`\nCambiati ${ops.length}, già giusti ${same}${dry ? ' (prova, nulla scritto)' : ''}`);
 }
