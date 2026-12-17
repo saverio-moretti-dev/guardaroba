@@ -225,6 +225,7 @@ function viewEdit(){
       ${shown('measures') ? tf('measures', 'Misure', 'es. ascelle 52 cm, lungh. 68 cm') : ''}
       <div class="field"><label class="f" for="f_description">Descrizione</label><textarea class="t" id="f_description" data-f="description" placeholder="">${esc(it.description)}</textarea>
         ${canGen ? `<button type="button" class="btn soft block" style="margin-top:8px" data-act="gendesc">Genera descrizione</button>` : ''}</div>
+      ${canGen || shown('price') ? '' : `<button type="button" class="btn soft block" style="margin-top:12px" data-act="fieldsettings">Aggiungi brand, taglia, prezzo…</button>`}
       ${shown('price') || shown('cost') ? `<div class="two" style="margin-top:16px">${shown('price') ? tf('price', 'Prezzo €', '15', 'num') : ''}${shown('cost') ? tf('cost', 'Pagato € (privato)', '', 'num') : ''}</div>` : ''}
       ${shown('parcel') ? `<div class="field"><label class="f">Pacco</label>${chipGroup('parcel', PACCHI, it.parcel)}</div>` : ''}
       ${['owner','location','vintedUrl','notes'].some(shown) ? '<hr class="sep">' : ''}
@@ -394,7 +395,7 @@ function settingsSheet(){
       <div class="field"><label class="f" for="s_rpg">Stesso capo al massimo ogni (giorni)</label><input class="t" id="s_rpg" inputmode="numeric" value="${esc(rp.repostGap)}"></div>
       <div class="field"><label class="f">Avvisi sul telefono</label><div id="s_cal">${calHtml()}</div></div>
     </div>
-    <div class="sec"><h4>Campi della scheda</h4>
+    <div class="sec" id="s_fields"><h4>Campi della scheda</h4>
       <div class="small muted">Titolo e descrizione ci sono sempre. Accendi gli altri che ti servono (su questo telefono).</div>
       ${EXTRA.map(([k, l]) => `<label class="switch"><span>${l}</span><input type="checkbox" data-show="${k}" ${shown(k) ? 'checked' : ''}></label>`).join('')}
     </div>
@@ -528,6 +529,7 @@ function bind(){
       case 'retry': retryUploads(); break;
       case 'install': S.installEvt.prompt(); S.installEvt = null; render(); break;
       case 'settings': settingsSheet(); break;
+      case 'fieldsettings': settingsSheet(); $('#s_fields').scrollIntoView({block:'start'}); break; // chi apre la scheda la prima volta non sa che i campi si accendono in ⚙︎
       case 'help': helpSheet(); break;
       case 'back': (history.state && history.state.v) ? history.back() : go(LS.get('view','items')); break;
       case 'copymode': await flush(); go('copy'); break;

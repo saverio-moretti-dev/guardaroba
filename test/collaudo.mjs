@@ -103,6 +103,13 @@ async function run(label, browserType, launch, ctxOpts, id) {
     const sent = await page.evaluate(() => window.__shared);
     check('foto 403: messaggio e nessun file', !!msg && !sent && !dl403, `«${msg || (await toasts()).join(' / ')}»${sent ? ', file condivisi!' : ''}${dl403 ? ', download partito!' : ''}`);
 
+    // scheda con i soli campi di base: un tasto porta a ⚙︎ → Campi della scheda (prova cieca 17/12: non li trovava)
+    await page.evaluate(() => { LS.set('showFields', {}); go('items'); openEdit('collaudo05'); }); await sleep(300);
+    const fb = await page.$('[data-act="fieldsettings"]'); if (fb) await fb.tap(); await sleep(300);
+    const fs0 = await page.evaluate(() => { const e = document.querySelector('#s_fields'); if (!e) return null; const b = e.getBoundingClientRect(); return b.top >= 0 && b.top < innerHeight; });
+    check('scheda di base: «Aggiungi brand, taglia, prezzo…» apre Campi della scheda', !!fb && fs0 === true, `tasto ${!!fb}, sezione visibile ${fs0}`);
+    await page.evaluate(() => document.querySelectorAll('.sheet,.sheet-bg').forEach((e) => e.remove()));
+
     // modifica offline: resta in coda e si salva al ritorno della rete
     await page.evaluate(() => { go('items'); openEdit('collaudo05'); }); await sleep(300);
     await ctx.setOffline(true);
