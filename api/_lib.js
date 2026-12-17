@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
-// 'x' serve solo ai test locali: in produzione APP_CODE è impostato su Vercel (README § Configurazione).
-const secret = () => process.env.APP_CODE || 'x';
+// Senza APP_CODE si ferma: un segreto di riserva scritto nella repo pubblica permetterebbe di falsificare il cookie.
+const secret = () => { if (!process.env.APP_CODE) throw new Error('APP_CODE mancante'); return process.env.APP_CODE; };
 const hmac = (s) => crypto.createHmac('sha256', secret()).update(s).digest('hex');
 
 // ---------- Accesso con codice condiviso ----------

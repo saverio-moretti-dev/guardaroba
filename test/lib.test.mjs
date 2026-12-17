@@ -233,3 +233,9 @@ test('upsert keeps hearts and history log', () => {
   assert.equal(db.items.abc123.favs, '7');
   assert.deepEqual(db.items.abc123.log, [{ t: 1, e: 'favs', v: '7' }]);
 });
+
+test('senza APP_CODE non firma niente (niente segreto di riserva)', () => {
+  const c = process.env.APP_CODE; delete process.env.APP_CODE;
+  try { assert.throws(() => L.authed({ headers: { cookie: 'sess=ab' } }), /APP_CODE mancante/); }
+  finally { process.env.APP_CODE = c; }
+});
