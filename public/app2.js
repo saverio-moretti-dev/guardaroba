@@ -225,7 +225,7 @@ function viewEdit(){
       ${shown('measures') ? tf('measures', 'Misure', 'es. ascelle 52 cm, lungh. 68 cm') : ''}
       <div class="field"><label class="f" for="f_description">Descrizione</label><textarea class="t" id="f_description" data-f="description" placeholder="">${esc(it.description)}</textarea>
         ${canGen ? `<button type="button" class="btn soft block" style="margin-top:8px" data-act="gendesc">Genera descrizione</button>` : ''}</div>
-      ${canGen || shown('price') ? '' : `<button type="button" class="btn soft block" style="margin-top:12px" data-act="fieldsettings">Aggiungi brand, taglia, prezzo…</button>`}
+      ${canGen || shown('price') ? '' : `<button type="button" class="btn soft block" style="margin-top:12px" data-act="fieldsettings">Aggiungi brand, taglia, prezzo…</button><div class="small muted" style="margin-top:6px">Accesi i campi, «Genera» scrive titolo e descrizione da categoria, brand, taglia…</div>`}
       ${shown('price') || shown('cost') ? `<div class="two" style="margin-top:16px">${shown('price') ? tf('price', 'Prezzo €', '15', 'num') : ''}${shown('cost') ? tf('cost', 'Pagato € (privato)', '', 'num') : ''}</div>` : ''}
       ${shown('parcel') ? `<div class="field"><label class="f">Pacco</label>${chipGroup('parcel', PACCHI, it.parcel)}</div>` : ''}
       ${['owner','location','vintedUrl','notes'].some(shown) ? '<hr class="sep">' : ''}
@@ -329,7 +329,7 @@ function helpSheet(){
   const Q = (t, b) => `<details class="help"><summary>${t}</summary><div>${b}</div></details>`;
   sheet(`<h3>Come funziona</h3>
     ${Q('1 · Foto', 'Tocca <b>Scatta</b> per ogni foto (o <b>Galleria</b>). Su Android puoi anche condividere da Google Foto → <b>Guardaroba</b>. Quando hai finito tocca <b>Salva articolo</b>: il contatore torna a 0.')}
-    ${Q('2 · Scheda', 'Scrivi titolo e descrizione: salva da sola. Altri campi (brand, taglia, prezzo…) si accendono in ⚙︎ → Campi della scheda.')}
+    ${Q('2 · Scheda', 'Scrivi titolo e descrizione: salva da sola. Altri campi (brand, taglia, prezzo…) si accendono in ⚙︎ → Campi della scheda: compilati, «Genera» e «Genera descrizione» scrivono i testi per te (categoria e brand fanno il titolo).')}
     ${Q('3 · Copia su Vinted', 'Apri Vinted → Vendi. Nell\'app tocca un campo: è copiato. Incollalo su Vinted e passa al successivo. <b>Scarica tutto</b> salva le foto nella galleria (su iPhone tocca «Salva immagini» nel menu), così le trovi nel selettore di Vinted. Con <b>Seleziona…</b> scegli quali foto salvare o condividere. Alla fine salva come bozza su Vinted e tocca <b>Salvata bozza</b>.')}
     ${Q('4 · Pubblica', 'In <b>Pubblica</b> trovi la bozza di oggi: su Vinted apri Profilo → Bozze → Carica, poi tocca <b>Pubblicato</b>.')}
     ${Q('5 · Ripubblicare i capi vecchi', 'In <b>Articoli</b> → <b>Pubblicate</b> ogni capo mostra prezzo, cuori e da quanti giorni è online; ordinali per <b>Più vecchi</b> o <b>Più cuori</b> e decidi tu. Nella scheda del capo: <b>Ripubblica su Vinted</b> ti dà campi e foto da copiare; su Vinted <b>cancella prima il vecchio annuncio</b> (lo stesso capo non può stare online due volte), pubblicalo di nuovo e tocca <b>Ripubblicato ✓</b> incollando il nuovo link. Se ha dei cuori conviene <b>Ribassa di 1 €</b>: i cuori restano e Vinted avvisa chi li ha messi. I cuori li scrivi tu nella scheda (li leggi su Vinted): l\'app li tiene nello <b>Storico</b> con ripubblicazioni e prezzi. L\'app non tocca mai Vinted da sola.')}
